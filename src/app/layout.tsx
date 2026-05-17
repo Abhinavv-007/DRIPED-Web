@@ -23,9 +23,43 @@ export const metadata: Metadata = {
   // Resolve relative metadata URLs (icon.png, opengraph-image.png, …) against
   // the production origin so social previews + favicons work in static export.
   metadataBase: new URL("https://driped.in"),
-  title: "Driped — Stop the Drip",
+  title: {
+    default: "Driped — Stop the Drip | Subscription Tracker & Cancel Helper",
+    template: "%s · Driped",
+  },
   description:
-    "Track, manage, and cancel forgotten subscriptions. Find every recurring charge draining your wallet.",
+    "Driped scans your inbox to surface every recurring subscription charge, lines them up by next-charge date, and helps you cancel the ones you don't need. Privacy-first, on-device parsing.",
+  keywords: [
+    "subscription tracker",
+    "cancel subscriptions",
+    "recurring charges",
+    "find forgotten subscriptions",
+    "stop the drip",
+    "driped",
+    "driped.in",
+    "subscription manager",
+    "save money on subscriptions",
+    "gmail subscription scanner",
+  ],
+  applicationName: "Driped",
+  authors: [{ name: "Abhinav Raj", url: "https://abhnv.in/" }],
+  creator: "Abhinav Raj",
+  publisher: "Driped",
+  category: "Finance",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   openGraph: {
     title: "Driped — Stop the Drip",
     description:
@@ -33,13 +67,63 @@ export const metadata: Metadata = {
     type: "website",
     url: "https://driped.in",
     siteName: "Driped",
+    locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
     title: "Driped — Stop the Drip",
     description:
       "Catch the drip. Cut the bills. Driped finds every recurring charge in your inbox and helps you cancel the ones you don't need.",
+    site: "@Abhnv8",
+    creator: "@Abhnv8",
   },
+};
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://driped.in/#organization",
+      name: "Driped",
+      url: "https://driped.in/",
+      logo: "https://driped.in/icon.png",
+      founder: {
+        "@type": "Person",
+        name: "Abhinav Raj",
+        url: "https://abhnv.in/",
+      },
+      sameAs: [
+        "https://github.com/Abhinavv-007/DRIPED-Web",
+        "https://x.com/Abhnv8",
+        "https://www.linkedin.com/in/abhnv07/",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://driped.in/#website",
+      url: "https://driped.in/",
+      name: "Driped",
+      description:
+        "Driped finds every recurring charge in your inbox and helps you cancel the ones you don't need.",
+      publisher: { "@id": "https://driped.in/#organization" },
+      inLanguage: "en",
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Driped",
+      operatingSystem: "Web, Android",
+      applicationCategory: "FinanceApplication",
+      description:
+        "Subscription tracker that finds every recurring charge in your inbox. Privacy-first, on-device parsing with optional AI fallback.",
+      url: "https://driped.in/",
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+    },
+  ],
 };
 
 const themeScript = `
@@ -67,6 +151,10 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <Providers>{children}</Providers>
