@@ -31,6 +31,7 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePush } from "@/lib/hooks/use-push";
 import { addRightsPushSubscription } from "@/lib/rights/api";
 import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
+import { processRepliesSequentially } from "@/lib/rights/reply-processing";
 
 const RIGHT_TYPES: Array<{ type: Exclude<RightType, "grievance">; label: string; hint: string }> = [
   { type: "access", label: "Access", hint: "Request a copy of your personal data." },
@@ -282,27 +283,53 @@ export default function RightsPage() {
         setMessage("No reply found in the sent-message thread yet.");
         return;
       }
-      for (const reply of replies) {
-        const dkimResult = await verifyReplyDkim(reply.raw);
-        const salt = crypto.getRandomValues(new Uint8Array(32));
-        const c = messageCommitment(reply.raw, salt);
-        const at = reply.internalDate ? Math.floor(Number(reply.internalDate) / 1000) : unixNow();
-        const result = await addRightsEvent(request.id, "reply", at, { c });
-        local.events.push({
-          event: "reply",
-          at,
-          raw: reply.raw,
-          salt,
-          receipt: result.receipt,
-          dkimResult,
-          gmailMessageId: reply.id,
-          threadId: reply.threadId,
-          emailHash: await sha256(reply.raw),
-        });
-        local.state = result.state;
-      }
-      await rightsStore.put(currentUid(), local);
-      setMessage(`Found ${replies.length} reply message${replies.length === 1 ? "" : "s"}; DKIM results are stored locally.`);
+      const result = await processRepliesSequentially(
+        replies,
+        () => local.state.status === "sent" || local.state.status === "no_reply",
+        async (reply) => {
+          const salt = crypto.getRandomValues(new Uint8Array(32));
+          return {
+            dkimResult: await verifyReplyDkim(reply.raw),
+            salt,
+            commitment: messageCommitment(reply.raw, salt),
+            at: reply.internalDate ? Math.floor(Number(reply.internalDate) / 1000) : unixNow(),
+            emailHash: await sha256(reply.raw),
+          };
+        },
+        async (reply, prepared) => {
+          const result = await addRightsEvent(request.id, "reply", prepared.at, { c: prepared.commitment });
+          local.events.push({
+            id: reply.id,
+            event: "reply",
+            at: prepared.at,
+            raw: reply.raw,
+            salt: prepared.salt,
+            commitment: prepared.commitment,
+            receipt: result.receipt,
+            dkimResult: prepared.dkimResult,
+            gmailMessageId: reply.id,
+            threadId: reply.threadId,
+            emailHash: prepared.emailHash,
+          });
+          local.state = result.state;
+        },
+        async (reply, prepared) => {
+          local.events.push({
+            id: reply.id,
+            event: "reply_supplement",
+            at: prepared.at,
+            raw: reply.raw,
+            salt: prepared.salt,
+            commitment: prepared.commitment,
+            dkimResult: prepared.dkimResult,
+            gmailMessageId: reply.id,
+            threadId: reply.threadId,
+            emailHash: prepared.emailHash,
+          });
+        },
+        () => rightsStore.put(currentUid(), local).then(() => undefined),
+      );
+      setMessage(`Recorded ${result.posted} server reply event${result.posted === 1 ? "" : "s"} and kept ${result.supplementary} additional message${result.supplementary === 1 ? "" : "s"} as local evidence.`);
       await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not check the reply thread.");
