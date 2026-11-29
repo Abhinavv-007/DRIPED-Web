@@ -37,7 +37,9 @@ describe("Rights local records", () => {
     expect((await rightsStore.get(TEST_UID, record.id))?.company).toBe("Example");
     const backup = await exportRightsBackup(TEST_UID, "twelve characters!");
     await rightsStore.delete(TEST_UID, record.id);
-    expect(await importRightsBackup(TEST_UID, backup, "twelve characters!")).toBe(1);
+    expect(await importRightsBackup(TEST_UID, backup, "twelve characters!")).toMatchObject({
+      importedRecords: 1, importedEvents: 1, conflicts: 0,
+    });
     const restored = await rightsStore.get(TEST_UID, record.id);
     expect(Array.from(restored?.events[0].raw ?? [])).toEqual([0, 1, 255]);
     expect(Array.from(restored?.events[0].salt ?? [])).toEqual(new Array(32).fill(0));
@@ -59,9 +61,43 @@ describe("Rights local records", () => {
     await rightsStore.put(userA, record);
     expect(await rightsStore.list(userB)).toEqual([]);
     const backup = await exportRightsBackup(userB, "twelve characters!");
-    expect(await importRightsBackup(userB, backup, "twelve characters!")).toBe(0);
+    expect(await importRightsBackup(userB, backup, "twelve characters!")).toMatchObject({
+      importedRecords: 0, importedEvents: 0, conflicts: 0,
+    });
     expect((await rightsStore.list(userA)).map((entry) => entry.id)).toEqual(["cross-account"]);
     await rightsStore.delete(userA, record.id);
+  });
+
+  it("merges backup events without replacing newer local proof material", async () => {
+    const backupUser = "backup-source";
+    const localUser = "backup-target";
+    const older: LocalRightsRequest = {
+      id: "backup-merge", token: "DPDP-ABCD-EFGH", company: "Old name", type: "access",
+      createdAt: 1, state: { status: "sent" } as LocalRightsRequest["state"],
+      events: [
+        { id: "event-1", event: "sent", at: 2, raw: new Uint8Array([1]), salt: new Uint8Array([1]), receipt: { old: true } },
+        { id: "event-2", event: "reply", at: 3, raw: new Uint8Array([3]), salt: new Uint8Array([3]), receipt: { added: true } },
+      ],
+    };
+    const newer: LocalRightsRequest = {
+      ...older,
+      company: "New name",
+      state: { status: "replied" } as LocalRightsRequest["state"],
+      events: [{ id: "event-1", event: "sent", at: 4, raw: new Uint8Array([2]), salt: new Uint8Array([2]), receipt: { newer: true } }],
+    };
+    await rightsStore.put(backupUser, older);
+    await rightsStore.put(localUser, newer);
+    const backup = await exportRightsBackup(backupUser, "twelve characters!");
+    const result = await importRightsBackup(localUser, backup, "twelve characters!");
+    const restored = await rightsStore.get(localUser, "backup-merge");
+    expect(result).toMatchObject({ importedRecords: 0, importedEvents: 1, conflicts: 1 });
+    expect(restored?.company).toBe("New name");
+    expect(restored?.state.status).toBe("replied");
+    expect(Array.from(restored?.events[0].raw ?? [])).toEqual([2]);
+    expect(restored?.events[0].receipt).toEqual({ newer: true });
+    expect(restored?.events.map((event) => event.id)).toEqual(["event-1", "event-2"]);
+    await rightsStore.delete(backupUser, "backup-merge");
+    await rightsStore.delete(localUser, "backup-merge");
   });
 });
 

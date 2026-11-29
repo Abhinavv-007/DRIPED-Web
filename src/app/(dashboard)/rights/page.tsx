@@ -488,9 +488,11 @@ export default function RightsPage() {
     const passphrase = window.prompt("Enter the backup passphrase.");
     if (!passphrase) return;
     try {
-      const count = await importRightsBackup(currentUid(), file, passphrase);
+      const result = await importRightsBackup(currentUid(), file, passphrase);
       await refresh();
-      setMessage(`Imported ${count} encrypted local proof record${count === 1 ? "" : "s"}.`);
+      setMessage(
+        `Imported ${result.importedRecords} record${result.importedRecords === 1 ? "" : "s"}, added ${result.importedEvents} event${result.importedEvents === 1 ? "" : "s"}, and kept ${result.conflicts} local conflict${result.conflicts === 1 ? "" : "s"}.`,
+      );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not import backup.");
     }

@@ -1,5 +1,6 @@
 import type { RightsDirectoryEntry, RightsRequest, RightsState, RightType } from "./types";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { messageCommitment } from "@driped/rights";
 
 const DB_PREFIX = "driped-rights-";
 const DB_VERSION = 1;
@@ -8,6 +9,10 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 export interface LocalRightsEvent {
+  id?: string;
+  step?: string;
+  index?: number;
+  commitment?: string;
   event: string;
   at: number;
   raw?: Uint8Array;
@@ -109,6 +114,25 @@ export interface RightsBackup {
   ciphertext: string;
 }
 
+export interface RightsBackupImportResult {
+  importedRecords: number;
+  importedEvents: number;
+  conflicts: number;
+}
+
+function eventKey(event: LocalRightsEvent): string {
+  if (event.id) return `id:${event.id}`;
+  if (event.step !== undefined && event.index !== undefined) return `step:${event.step}:${event.index}`;
+  if (event.gmailMessageId) return `${event.event}:gmail:${event.gmailMessageId}`;
+  return `${event.event}:at:${event.at}`;
+}
+
+function eventCommitment(event: LocalRightsEvent): string {
+  if (event.commitment) return event.commitment;
+  if (event.raw && event.salt) return messageCommitment(event.raw, event.salt);
+  return JSON.stringify(event.receipt ?? null);
+}
+
 function toBase64(value: Uint8Array): string {
   let binary = "";
   value.forEach((byte) => (binary += String.fromCharCode(byte)));
@@ -162,7 +186,11 @@ export async function exportRightsBackup(uid: string, passphrase: string): Promi
   return new Blob([JSON.stringify(backup)], { type: "application/vnd.driped.rights-backup+json" });
 }
 
-export async function importRightsBackup(uid: string, file: Blob, passphrase: string): Promise<number> {
+export async function importRightsBackup(
+  uid: string,
+  file: Blob,
+  passphrase: string,
+): Promise<RightsBackupImportResult> {
   const backup = JSON.parse(await file.text()) as RightsBackup;
   if (backup.version !== 1 || backup.kdf !== "PBKDF2-SHA256" || backup.iterations !== 600_000) {
     throw new Error("Unsupported Rights backup format.");
@@ -182,8 +210,33 @@ export async function importRightsBackup(uid: string, file: Blob, passphrase: st
   if (!Array.isArray(records) || records.some((record) => !record.id || !record.token || !Array.isArray(record.events))) {
     throw new Error("Invalid Rights backup contents.");
   }
-  for (const record of records) await rightsStore.put(uid, record);
-  return records.length;
+  const result: RightsBackupImportResult = { importedRecords: 0, importedEvents: 0, conflicts: 0 };
+  for (const record of records) {
+    const local = await rightsStore.get(uid, record.id);
+    if (!local) {
+      await rightsStore.put(uid, record);
+      result.importedRecords += 1;
+      result.importedEvents += record.events.length;
+      continue;
+    }
+    const existingByKey = new Map(local.events.map((event) => [eventKey(event), event]));
+    const mergedEvents = [...local.events];
+    for (const importedEvent of record.events) {
+      const key = eventKey(importedEvent);
+      const existing = existingByKey.get(key);
+      if (!existing) {
+        mergedEvents.push(importedEvent);
+        existingByKey.set(key, importedEvent);
+        result.importedEvents += 1;
+      } else if (eventCommitment(existing) !== eventCommitment(importedEvent)) {
+        result.conflicts += 1;
+      }
+    }
+    if (mergedEvents.length !== local.events.length) {
+      await rightsStore.put(uid, { ...local, events: mergedEvents });
+    }
+  }
+  return result;
 }
 
 export function requestFromApi(request: RightsRequest, company: string): LocalRightsRequest {
