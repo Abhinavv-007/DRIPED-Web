@@ -169,6 +169,7 @@ export default function ProofsPage() {
   const [records, setRecords] = useState<LocalRightsRequest[]>([]);
   const [error, setError] = useState("");
   const [errorDetail, setErrorDetail] = useState("");
+  const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
     void rightsStore.list().then(setRecords).catch(() => setRecords([]));
@@ -307,15 +308,46 @@ export default function ProofsPage() {
             {key === PINNED_KEY ? <span className="font-bold text-emerald-700">Pinned Driped Rights key</span> : <span role="status" className="font-bold text-amber-700">Custom key: this only proves the file was signed by this key</span>}
             <button type="button" className="font-bold underline disabled:opacity-50" disabled={key === PINNED_KEY} onClick={() => setKey(PINNED_KEY)}>Reset to pinned</button>
           </div>
-          <input ref={inputRef} type="file" accept=".json,.zip,application/json,application/zip" className="sr-only" onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void verifyFile(file);
-            event.currentTarget.value = "";
-          }} />
-          <button className="neo-button-primary flex w-full items-center justify-center gap-2 py-4" disabled={!key || status === "checking"} onClick={() => inputRef.current?.click()}>
-            <FileUp className="size-5" /> {status === "checking" ? "Verifying locally…" : "Choose proof file"}
-          </button>
-          <p className="text-xs text-muted-foreground">Files are processed locally. Audit bundles are checked against the selected verifier key, signed checkpoint, entries and event commitments.</p>
+          <div
+            role="group"
+            aria-label="Choose a proof file or drop it here"
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={(event) => {
+              event.preventDefault();
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false);
+            }}
+            onDrop={async (event) => {
+              event.preventDefault();
+              setIsDragging(false);
+              const file = event.dataTransfer.files[0];
+              if (file && key && status !== "checking") await verifyFile(file);
+            }}
+            className={`rounded-xl border-2 border-dashed p-3 transition-colors ${isDragging ? "border-primary bg-primary/10" : "border-transparent"}`}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".json,.zip,application/json,application/zip"
+              className="sr-only"
+              onChange={async (event) => {
+                const input = event.currentTarget;
+                try {
+                  const file = input.files?.[0];
+                  if (file) await verifyFile(file);
+                } finally {
+                  input.value = "";
+                }
+              }}
+            />
+            <button className="neo-button-primary flex w-full items-center justify-center gap-2 py-4" disabled={!key || status === "checking"} onClick={() => inputRef.current?.click()}>
+              <FileUp className="size-5" /> {status === "checking" ? "Verifying locally…" : "Choose proof file"}
+            </button>
+            <p className="mt-3 text-center text-xs text-muted-foreground">Drop a proof file here, or choose one. Files are processed locally; Audit bundles are checked against the selected verifier key, signed checkpoint, entries and event commitments.</p>
+          </div>
         </div>
         <div className="space-y-3 rounded-xl border-2 border-foreground/20 bg-background/50 p-4">
           <div className="flex items-center justify-between">
