@@ -4,7 +4,7 @@ import { decodeBase64, decodeHex } from "@driped/proof";
 import { messageCommitment, verifyRightsReceipt } from "@driped/rights";
 import rightsVector from "../../../spec/vectors/rights.json";
 import { composeRightsEmail, rightsSentMessageQuery } from "./compose";
-import { findSentMessage } from "./finder";
+import { findSentMessage, findThreadReplies } from "./finder";
 import { extractRightsDomains, lookupDirectoryForMessages } from "../hooks/use-rights-scan";
 import { lookupDirectory } from "./api";
 import { exportRightsBackup, importRightsBackup, rightsStore, type LocalRightsRequest } from "./store";
@@ -75,18 +75,21 @@ describe("Rights local records", () => {
       id: "backup-merge", token: "DPDP-ABCD-EFGH", company: "Old name", type: "access",
       createdAt: 1, state: { status: "sent" } as LocalRightsRequest["state"],
       events: [
-        { id: "event-1", event: "sent", at: 2, raw: new Uint8Array([1]), salt: new Uint8Array([1]), receipt: { old: true } },
-        { id: "event-2", event: "reply", at: 3, raw: new Uint8Array([3]), salt: new Uint8Array([3]), receipt: { added: true } },
+        { id: "event-1", event: "sent", at: 2, raw: new Uint8Array([1]), salt: new Uint8Array(32).fill(1), receipt: { old: true } },
+        { id: "event-2", event: "reply", at: 3, raw: new Uint8Array([3]), salt: new Uint8Array(32).fill(3), receipt: { added: true } },
       ],
     };
     const newer: LocalRightsRequest = {
       ...older,
       company: "New name",
       state: { status: "replied" } as LocalRightsRequest["state"],
-      events: [{ id: "event-1", event: "sent", at: 4, raw: new Uint8Array([2]), salt: new Uint8Array([2]), receipt: { newer: true } }],
+      events: [{ id: "event-1", event: "sent", at: 4, raw: new Uint8Array([2]), salt: new Uint8Array(32).fill(2), receipt: { newer: true } }],
     };
     await rightsStore.put(backupUser, older);
     await rightsStore.put(localUser, newer);
+    const storedLocal = await rightsStore.get(localUser, "backup-merge");
+    expect(Array.from(storedLocal?.events[0].raw ?? [])).toEqual([2]);
+    expect(storedLocal?.events[0].salt).toHaveLength(32);
     const backup = await exportRightsBackup(backupUser, "twelve characters!");
     const result = await importRightsBackup(localUser, backup, "twelve characters!");
     const restored = await rightsStore.get(localUser, "backup-merge");

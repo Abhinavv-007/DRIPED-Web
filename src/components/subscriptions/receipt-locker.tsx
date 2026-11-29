@@ -18,24 +18,24 @@ export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
   const { data, isLoading } = useReceipts(subscriptionId);
   const user = useAuthStore((state) => state.user);
   const authLoading = useAuthStore((state) => state.isLoading);
-  const [proofs, setProofs] = useState<Record<string, LocalRightsEvent | null>>({});
-  const [activeProof, setActiveProof] = useState<LocalRightsEvent | null>(null);
+  const uid = user?.id;
+  const [proofSnapshot, setProofSnapshot] = useState<{ uid: string; proofs: Record<string, LocalRightsEvent | null> } | null>(null);
+  const [activeProofSnapshot, setActiveProofSnapshot] = useState<{ uid: string; event: LocalRightsEvent } | null>(null);
   const receipts = useMemo(() => data ?? [], [data]);
+  const proofs = !authLoading && uid && proofSnapshot?.uid === uid ? proofSnapshot.proofs : {};
+  const activeProof = !authLoading && uid && activeProofSnapshot?.uid === uid ? activeProofSnapshot.event : null;
 
   useEffect(() => {
-    if (authLoading || !user?.id) {
-      setProofs({});
-      return;
-    }
+    if (authLoading || !uid) return;
     let live = true;
     void Promise.all(receipts.map(async (receipt: ReceiptRef) => {
-      const match = await rightsStore.findForReceipt(user.id, receipt.email_hash, receipt.gmail_message_id);
+      const match = await rightsStore.findForReceipt(uid, receipt.email_hash, receipt.gmail_message_id);
       return [receipt.id, match?.event ?? null] as const;
     })).then((matches) => {
-      if (live) setProofs(Object.fromEntries(matches));
+      if (live) setProofSnapshot({ uid, proofs: Object.fromEntries(matches) });
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [authLoading, receipts, user?.id]);
+  }, [authLoading, receipts, uid]);
 
   if (isLoading) {
     return (
@@ -91,7 +91,10 @@ export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
                 {Boolean(proofs[r.id]?.receipt) && (
                   <div className="mb-1 flex items-center justify-end gap-2">
                     <span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300">Proof</span>
-                    <button className="text-xs font-bold underline" onClick={() => setActiveProof(proofs[r.id])}>Verify</button>
+                    <button className="text-xs font-bold underline" onClick={() => {
+                      const event = proofs[r.id];
+                      if (uid && event) setActiveProofSnapshot({ uid, event });
+                    }}>Verify</button>
                   </div>
                 )}
                 {r.amount != null && (
@@ -109,7 +112,7 @@ export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
           ))}
         </div>
       )}
-      {activeProof && <ProofVerifierDialog event={activeProof} onClose={() => setActiveProof(null)} />}
+      {activeProof && <ProofVerifierDialog event={activeProof} onClose={() => setActiveProofSnapshot(null)} />}
     </section>
   );
 }

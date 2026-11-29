@@ -8,7 +8,7 @@ import { decodeBase64, decodeHex, verifyCheckpoint, verifyReceipt } from "@dripe
 import { unzipSync } from "fflate";
 import { verifyAuditBundleBytes } from "@/lib/proofs/audit-bundle";
 import { verifyBoardPackBytes } from "@/lib/proofs/board-pack";
-import { assertProofZipLimits } from "@/lib/proofs/zip-limits";
+import { assertProofZipLimits, MAX_PROOF_ARCHIVE_BYTES } from "@/lib/proofs/zip-limits";
 import { prettyProofReport } from "@/lib/proofs/pretty";
 import {
   emptyVerificationOutput,
@@ -166,22 +166,25 @@ export default function ProofsPage() {
   const user = useAuthStore((state) => state.user);
   const authLoading = useAuthStore((state) => state.isLoading);
   const inputRef = useRef<HTMLInputElement>(null);
+  const uid = user?.id;
   const [key, setKey] = useState(PINNED_KEY);
   const [status, setStatus] = useState<"idle" | "checking" | "pass" | "fail">("idle");
   const [steps, setSteps] = useState<Partial<Record<StepName, VerificationStep>>>({});
   const [report, setReport] = useState("");
-  const [records, setRecords] = useState<LocalRightsRequest[]>([]);
+  const [recordSnapshot, setRecordSnapshot] = useState<{ uid: string; records: LocalRightsRequest[] } | null>(null);
+  const records = !authLoading && uid && recordSnapshot?.uid === uid ? recordSnapshot.records : [];
   const [error, setError] = useState("");
   const [errorDetail, setErrorDetail] = useState("");
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
-    if (authLoading || !user?.id) {
-      setRecords([]);
-      return;
-    }
-    void rightsStore.list(user.id).then(setRecords).catch(() => setRecords([]));
-  }, [authLoading, user?.id]);
+    if (authLoading || !uid) return;
+    let live = true;
+    void rightsStore.list(uid)
+      .then((result) => { if (live) setRecordSnapshot({ uid, records: result }); })
+      .catch(() => { if (live) setRecordSnapshot({ uid, records: [] }); });
+    return () => { live = false; };
+  }, [authLoading, uid]);
 
   const verifyFile = async (file: File) => {
     setStatus("checking");
@@ -192,9 +195,9 @@ export default function ProofsPage() {
     setReport(empty.report);
     let kind: VerificationKind = "format";
     try {
+      if (file.size > MAX_PROOF_ARCHIVE_BYTES) throw new ProofFormatError("Proof file exceeds the 25 MiB limit.");
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (file.name.toLowerCase().endsWith(".zip")) {
-        if (file.size > 250 * 1024 * 1024) throw new ProofFormatError("Proof bundle exceeds the 250 MiB limit.");
         kind = detectZipKind(bytes);
         if (kind === "board_pack") {
           let board;
@@ -269,7 +272,7 @@ export default function ProofsPage() {
             ok: true, checks: { origin: true, signature: true, inclusion: true },
             verifiedCosignatures: result.cosigners.length, pinnedWitnessKeys: WITNESS_KEYS.length,
           }));
-          setReport(pretty(result));
+          setReport(prettyProofReport(result));
         }
       } else {
         throw new ProofFormatError("Choose a .json receipt or .zip proof bundle.");

@@ -33,5 +33,5 @@ done
 {
   printf '// Generated from packages/verify-cli/src/audit-bundle.ts; source sha256: %s\n' "$audit_hash"
   sed 's/0n/BigInt(0)/g' "$audit_source"
-} > "$web_root/src/lib/proofs/audit-bundle.ts"
-printf '%s\naudit-bundle.ts sha256:%s\n' "$source_sha" "$audit_hash" > "$web_root/vendor/@driped/VERSION"
+} > "$web_root/src/lib/proofs/audit-bundle-source.ts"
+printf '%s\naudit-bundle-source.ts sha256:%s\n' "$source_sha" "$audit_hash" > "$web_root/vendor/@driped/VERSION"

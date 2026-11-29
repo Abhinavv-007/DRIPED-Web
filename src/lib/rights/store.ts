@@ -130,7 +130,13 @@ function eventKey(event: LocalRightsEvent): string {
 
 function eventCommitment(event: LocalRightsEvent): string {
   if (event.commitment) return event.commitment;
-  if (event.raw && event.salt) return messageCommitment(event.raw, event.salt);
+  if (
+    event.raw && event.salt &&
+    ArrayBuffer.isView(event.raw) && ArrayBuffer.isView(event.salt) &&
+    event.salt.length === 32
+  ) {
+    return messageCommitment(new Uint8Array(event.raw), new Uint8Array(event.salt));
+  }
   return JSON.stringify(event.receipt ?? null);
 }
 

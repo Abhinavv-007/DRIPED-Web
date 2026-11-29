@@ -52,10 +52,13 @@ export default function RightsPage() {
   const reduceMotion = useReducedMotion();
   const user = useAuthStore((state) => state.user);
   const authLoading = useAuthStore((state) => state.isLoading);
+  const uid = user?.id;
   const scan = useRightsScan();
   const push = usePush();
-  const [requests, setRequests] = useState<RightsRequest[]>([]);
-  const [localRecords, setLocalRecords] = useState<LocalRightsRequest[]>([]);
+  const [requestSnapshot, setRequestSnapshot] = useState<{ uid: string; requests: RightsRequest[] } | null>(null);
+  const [localSnapshot, setLocalSnapshot] = useState<{ uid: string; records: LocalRightsRequest[] } | null>(null);
+  const requests = !authLoading && uid && requestSnapshot?.uid === uid ? requestSnapshot.requests : [];
+  const localRecords = !authLoading && uid && localSnapshot?.uid === uid ? localSnapshot.records : [];
   const [selectedCompany, setSelectedCompany] = useState<RightsScanCompany | null>(null);
   const [selectedType, setSelectedType] = useState<RightType>("access");
   const [draftRequest, setDraftRequest] = useState<RightsRequest | null>(null);
@@ -79,20 +82,16 @@ export default function RightsPage() {
   const backupInput = useRef<HTMLInputElement>(null);
 
   const currentUid = () => {
-    if (!user?.id) throw new Error("Sign in before using Rights records.");
+    if (authLoading || !user?.id) throw new Error("Sign in before using Rights records.");
     return user.id;
   };
 
   const refresh = useCallback(async () => {
-    if (authLoading || !user?.id) {
-      setRequests([]);
-      setLocalRecords([]);
-      return;
-    }
-    const [remote, local] = await Promise.all([listRightsRequests(), rightsStore.list(user.id)]);
-    setRequests(remote.requests);
-    setLocalRecords(local);
-  }, [authLoading, user?.id]);
+    if (authLoading || !uid) return;
+    const [remote, local] = await Promise.all([listRightsRequests(), rightsStore.list(uid)]);
+    setRequestSnapshot({ uid, requests: remote.requests });
+    setLocalSnapshot({ uid, records: local });
+  }, [authLoading, uid]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowSeconds(Math.floor(Date.now() / 1000)), 60_000);
@@ -209,7 +208,11 @@ export default function RightsPage() {
         token,
       });
       const local = await ensureLocalRecord(created.request, selectedCompany.company, selectedCompany.directory);
-      setLocalRecords((records) => [local, ...records.filter((item) => item.id !== local.id)]);
+      const uid = currentUid();
+      setLocalSnapshot((snapshot) => ({
+        uid,
+        records: [local, ...(snapshot?.uid === uid ? snapshot.records : []).filter((item) => item.id !== local.id)],
+      }));
       setDraftRequest(created.request);
       setDraftPreview(rendered);
       setMessage("Review the generated request before opening Gmail.");
@@ -236,12 +239,12 @@ export default function RightsPage() {
     setBusy(true);
     setMessage("");
     try {
-      const local = localFor(request.id);
+      const knownLocal = localFor(request.id);
       const found = await findSentMessage(
         request.token,
         "sent",
         rightsTemplateSubject(request.type, request.token),
-        local?.events.flatMap((event) => event.gmailMessageId ? [event.gmailMessageId] : []) ?? [],
+        knownLocal?.events.flatMap((event) => event.gmailMessageId ? [event.gmailMessageId] : []) ?? [],
       );
       const salt = crypto.getRandomValues(new Uint8Array(32));
       const commitment = messageCommitment(found.raw, salt);

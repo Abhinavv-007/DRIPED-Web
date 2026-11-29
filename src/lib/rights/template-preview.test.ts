@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { newRequestToken } from "@driped/rights";
 import { WIZARD_REQUEST_TYPES, renderRightsPreview, rightsTemplateSubject } from "./template-preview";
 
+const token = newRequestToken();
 const context = {
   companyName: "Example",
   identifier: { kind: "email" as const, value: "person@example.invalid" },
   userName: "Example Person",
   userEmail: "person@example.invalid",
-  token: "DPDP-ABCD-EFGH",
+  token,
   sentAt: 1_800_000_000,
   replyBy: 1_802_592_000,
   mode: "statutory" as const,
