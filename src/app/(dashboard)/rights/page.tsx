@@ -49,6 +49,7 @@ const sha256 = async (bytes: Uint8Array) => toHex(new Uint8Array(await crypto.su
 export default function RightsPage() {
   const reduceMotion = useReducedMotion();
   const user = useAuthStore((state) => state.user);
+  const authLoading = useAuthStore((state) => state.isLoading);
   const scan = useRightsScan();
   const push = usePush();
   const [requests, setRequests] = useState<RightsRequest[]>([]);
@@ -70,11 +71,21 @@ export default function RightsPage() {
   const [nowSeconds, setNowSeconds] = useState(0);
   const backupInput = useRef<HTMLInputElement>(null);
 
+  const currentUid = () => {
+    if (!user?.id) throw new Error("Sign in before using Rights records.");
+    return user.id;
+  };
+
   const refresh = useCallback(async () => {
-    const [remote, local] = await Promise.all([listRightsRequests(), rightsStore.list()]);
+    if (authLoading || !user?.id) {
+      setRequests([]);
+      setLocalRecords([]);
+      return;
+    }
+    const [remote, local] = await Promise.all([listRightsRequests(), rightsStore.list(user.id)]);
     setRequests(remote.requests);
     setLocalRecords(local);
-  }, []);
+  }, [authLoading, user?.id]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowSeconds(Math.floor(Date.now() / 1000)), 60_000);
@@ -103,7 +114,8 @@ export default function RightsPage() {
   };
 
   const ensureLocalRecord = async (request: RightsRequest, company: string, directory?: RightsScanCompany["directory"]) => {
-    let local = await rightsStore.get(request.id);
+    const uid = currentUid();
+    let local = await rightsStore.get(uid, request.id);
     if (!local) {
       local = {
         id: request.id,
@@ -115,7 +127,7 @@ export default function RightsPage() {
         events: [],
         ...(directory ? { directory } : {}),
       };
-      await rightsStore.put(local);
+      await rightsStore.put(uid, local);
     }
     return local;
   };
@@ -208,7 +220,7 @@ export default function RightsPage() {
       };
       local.events.push(event);
       local.state = result.state;
-      await rightsStore.put(local);
+      await rightsStore.put(currentUid(), local);
       const ok = result.receipt ? await verifyStoredEvent(request, event) : false;
       setMessage(ok ? "Sent message found. Its signed Rights receipt verifies." : "Sent message found; receipt verification failed.");
       await refresh();
@@ -252,7 +264,7 @@ export default function RightsPage() {
         });
         local.state = result.state;
       }
-      await rightsStore.put(local);
+      await rightsStore.put(currentUid(), local);
       setMessage(`Found ${replies.length} reply message${replies.length === 1 ? "" : "s"}; DKIM results are stored locally.`);
       await refresh();
     } catch (error) {
@@ -286,7 +298,7 @@ export default function RightsPage() {
         emailHash: await sha256(found.raw),
       });
       local.state = result.state;
-      await rightsStore.put(local);
+      await rightsStore.put(currentUid(), local);
       setGrievanceOpen(null);
       setPenaltyAcknowledged(false);
       setMessage("Grievance event recorded with its local proof.");
@@ -358,7 +370,7 @@ export default function RightsPage() {
       const result = await addRightsEvent(request.id, "closed", at, { c: messageCommitment(raw, salt) });
       local.events.push({ event: "closed", at, raw, salt, receipt: result.receipt });
       local.state = result.state;
-      await rightsStore.put(local);
+      await rightsStore.put(currentUid(), local);
       await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not close this request.");
@@ -370,7 +382,7 @@ export default function RightsPage() {
   const removeRequest = async (request: RightsRequest) => {
     if (!window.confirm(`Delete the local proof and server record for ${request.companyId}?`)) return;
     await deleteRightsRequest(request.id);
-    await rightsStore.delete(request.id);
+    await rightsStore.delete(currentUid(), request.id);
     await refresh();
   };
 
@@ -412,7 +424,7 @@ export default function RightsPage() {
     const passphrase = window.prompt("Choose a backup passphrase (at least 12 characters).");
     if (!passphrase) return;
     try {
-      const file = await exportRightsBackup(passphrase);
+      const file = await exportRightsBackup(currentUid(), passphrase);
       const url = URL.createObjectURL(file);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -429,7 +441,7 @@ export default function RightsPage() {
     const passphrase = window.prompt("Enter the backup passphrase.");
     if (!passphrase) return;
     try {
-      const count = await importRightsBackup(file, passphrase);
+      const count = await importRightsBackup(currentUid(), file, passphrase);
       await refresh();
       setMessage(`Imported ${count} encrypted local proof record${count === 1 ? "" : "s"}.`);
     } catch (error) {

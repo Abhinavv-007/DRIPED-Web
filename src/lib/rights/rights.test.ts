@@ -15,10 +15,12 @@ vi.mock("@/lib/firebase", () => ({
 
 vi.mock("./api", () => ({ lookupDirectory: vi.fn(async () => ({ entries: [] })) }));
 
+const TEST_UID = "rights-test-user";
+
 describe("Rights local records", () => {
   beforeEach(async () => {
-    await rightsStore.delete("local-test");
-    await rightsStore.delete("backup-test");
+    await rightsStore.delete(TEST_UID, "local-test");
+    await rightsStore.delete(TEST_UID, "backup-test");
   });
 
   it("persists locally and restores raw message bytes from an encrypted backup", async () => {
@@ -31,20 +33,35 @@ describe("Rights local records", () => {
       state: {} as LocalRightsRequest["state"],
       events: [{ event: "sent", at: 2, raw: new Uint8Array([0, 1, 255]), salt: new Uint8Array(32) }],
     };
-    await rightsStore.put(record);
-    expect((await rightsStore.get(record.id))?.company).toBe("Example");
-    const backup = await exportRightsBackup("twelve characters!");
-    await rightsStore.delete(record.id);
-    expect(await importRightsBackup(backup, "twelve characters!")).toBe(1);
-    const restored = await rightsStore.get(record.id);
+    await rightsStore.put(TEST_UID, record);
+    expect((await rightsStore.get(TEST_UID, record.id))?.company).toBe("Example");
+    const backup = await exportRightsBackup(TEST_UID, "twelve characters!");
+    await rightsStore.delete(TEST_UID, record.id);
+    expect(await importRightsBackup(TEST_UID, backup, "twelve characters!")).toBe(1);
+    const restored = await rightsStore.get(TEST_UID, record.id);
     expect(Array.from(restored?.events[0].raw ?? [])).toEqual([0, 1, 255]);
     expect(Array.from(restored?.events[0].salt ?? [])).toEqual(new Array(32).fill(0));
   });
 
   it("rejects unsupported and unauthenticated backup files", async () => {
-    await expect(exportRightsBackup("short")).rejects.toThrow("at least 12");
-    const backup = await exportRightsBackup("twelve characters!");
-    await expect(importRightsBackup(backup, "another wrong passphrase")).rejects.toThrow();
+    await expect(exportRightsBackup(TEST_UID, "short")).rejects.toThrow("at least 12");
+    const backup = await exportRightsBackup(TEST_UID, "twelve characters!");
+    await expect(importRightsBackup(TEST_UID, backup, "another wrong passphrase")).rejects.toThrow();
+  });
+
+  it("keeps each user's records and backup export in a separate database", async () => {
+    const userA = "firebase-user-A";
+    const userB = "firebase-user-B";
+    const record: LocalRightsRequest = {
+      id: "cross-account", token: "DPDP-ABCD-EFGH", company: "Example", type: "access",
+      createdAt: 1, state: {} as LocalRightsRequest["state"], events: [],
+    };
+    await rightsStore.put(userA, record);
+    expect(await rightsStore.list(userB)).toEqual([]);
+    const backup = await exportRightsBackup(userB, "twelve characters!");
+    expect(await importRightsBackup(userB, backup, "twelve characters!")).toBe(0);
+    expect((await rightsStore.list(userA)).map((entry) => entry.id)).toEqual(["cross-account"]);
+    await rightsStore.delete(userA, record.id);
   });
 });
 
@@ -100,10 +117,10 @@ describe("Rights client helpers", () => {
       createdAt: 1, state: {} as LocalRightsRequest["state"],
       events: [{ event: "sent", at: 2, gmailMessageId: "gmail-1", emailHash: "hash-1", receipt: { v: 1 } }],
     };
-    await rightsStore.put(record);
-    expect((await rightsStore.findForReceipt("other", "gmail-1"))?.event.receipt).toEqual({ v: 1 });
-    expect((await rightsStore.findForReceipt("hash-1", null))?.event.receipt).toEqual({ v: 1 });
-    expect(await rightsStore.findForReceipt("other", "missing")).toBeNull();
+    await rightsStore.put(TEST_UID, record);
+    expect((await rightsStore.findForReceipt(TEST_UID, "other", "gmail-1"))?.event.receipt).toEqual({ v: 1 });
+    expect((await rightsStore.findForReceipt(TEST_UID, "hash-1", null))?.event.receipt).toEqual({ v: 1 });
+    expect(await rightsStore.findForReceipt(TEST_UID, "other", "missing")).toBeNull();
   });
 
   it("reproduces the copied Rights commitment and verifies its receipt vector", () => {

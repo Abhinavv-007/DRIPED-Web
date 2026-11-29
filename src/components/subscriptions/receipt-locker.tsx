@@ -8,6 +8,7 @@ import { CurrencyUtil } from "@/lib/utils/currency";
 import { useEffect, useMemo, useState } from "react";
 import { rightsStore, type LocalRightsEvent } from "@/lib/rights/store";
 import { ProofVerifierDialog } from "@/components/rights/proof-verifier-dialog";
+import { useAuthStore } from "@/lib/stores/auth-store";
 
 /**
  * Renders the per-subscription receipt-locker card: a chronological list of
@@ -15,20 +16,26 @@ import { ProofVerifierDialog } from "@/components/rights/proof-verifier-dialog";
  */
 export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
   const { data, isLoading } = useReceipts(subscriptionId);
+  const user = useAuthStore((state) => state.user);
+  const authLoading = useAuthStore((state) => state.isLoading);
   const [proofs, setProofs] = useState<Record<string, LocalRightsEvent | null>>({});
   const [activeProof, setActiveProof] = useState<LocalRightsEvent | null>(null);
   const receipts = useMemo(() => data ?? [], [data]);
 
   useEffect(() => {
+    if (authLoading || !user?.id) {
+      setProofs({});
+      return;
+    }
     let live = true;
     void Promise.all(receipts.map(async (receipt: ReceiptRef) => {
-      const match = await rightsStore.findForReceipt(receipt.email_hash, receipt.gmail_message_id);
+      const match = await rightsStore.findForReceipt(user.id, receipt.email_hash, receipt.gmail_message_id);
       return [receipt.id, match?.event ?? null] as const;
     })).then((matches) => {
       if (live) setProofs(Object.fromEntries(matches));
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [receipts]);
+  }, [authLoading, receipts, user?.id]);
 
   if (isLoading) {
     return (

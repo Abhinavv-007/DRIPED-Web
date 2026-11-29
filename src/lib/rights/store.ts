@@ -1,6 +1,7 @@
 import type { RightsDirectoryEntry, RightsRequest, RightsState, RightType } from "./types";
+import { sha256 } from "@noble/hashes/sha2.js";
 
-const DB_NAME = "driped-rights";
+const DB_PREFIX = "driped-rights-";
 const DB_VERSION = 1;
 const STORE_NAME = "requests";
 const encoder = new TextEncoder();
@@ -29,9 +30,14 @@ export interface LocalRightsRequest {
   directory?: RightsDirectoryEntry;
 }
 
-function openDb(): Promise<IDBDatabase> {
+function dbNameForUser(uid: string): string {
+  if (!uid) throw new Error("Rights storage requires an authenticated user.");
+  return `${DB_PREFIX}${Array.from(sha256(encoder.encode(uid)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function openDb(uid: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DB_NAME, DB_VERSION);
+    const opening = indexedDB.open(dbNameForUser(uid), DB_VERSION);
     opening.onupgradeneeded = () => {
       const db = opening.result;
       db.createObjectStore(STORE_NAME, { keyPath: "id" });
@@ -42,10 +48,11 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 async function withStore<T>(
+  uid: string,
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
-  const db = await openDb();
+  const db = await openDb(uid);
   try {
     return await new Promise<T>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, mode);
@@ -60,25 +67,25 @@ async function withStore<T>(
 }
 
 export const rightsStore = {
-  get(id: string) {
-    return withStore<LocalRightsRequest | undefined>("readonly", (store) => store.get(id));
+  get(uid: string, id: string) {
+    return withStore<LocalRightsRequest | undefined>(uid, "readonly", (store) => store.get(id));
   },
-  list() {
-    return withStore<LocalRightsRequest[]>("readonly", (store) => store.getAll());
+  list(uid: string) {
+    return withStore<LocalRightsRequest[]>(uid, "readonly", (store) => store.getAll());
   },
-  put(request: LocalRightsRequest) {
-    return withStore<IDBValidKey>("readwrite", (store) => store.put(request));
+  put(uid: string, request: LocalRightsRequest) {
+    return withStore<IDBValidKey>(uid, "readwrite", (store) => store.put(request));
   },
-  async update(id: string, mutate: (value: LocalRightsRequest) => LocalRightsRequest) {
-    const existing = await this.get(id);
+  async update(uid: string, id: string, mutate: (value: LocalRightsRequest) => LocalRightsRequest) {
+    const existing = await this.get(uid, id);
     if (!existing) return;
-    await this.put(mutate(existing));
+    await this.put(uid, mutate(existing));
   },
-  delete(id: string) {
-    return withStore<undefined>("readwrite", (store) => store.delete(id));
+  delete(uid: string, id: string) {
+    return withStore<undefined>(uid, "readwrite", (store) => store.delete(id));
   },
-  async findForReceipt(emailHash: string, gmailMessageId: string | null) {
-    const all = await this.list();
+  async findForReceipt(uid: string, emailHash: string, gmailMessageId: string | null) {
+    const all = await this.list(uid);
     for (const record of all) {
       for (const event of record.events) {
         if (
@@ -129,12 +136,12 @@ async function backupKey(passphrase: string, salt: Uint8Array): Promise<CryptoKe
   );
 }
 
-export async function exportRightsBackup(passphrase: string): Promise<Blob> {
+export async function exportRightsBackup(uid: string, passphrase: string): Promise<Blob> {
   if (passphrase.length < 12) throw new Error("Use a backup passphrase with at least 12 characters.");
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await backupKey(passphrase, salt);
-  const records = await rightsStore.list();
+  const records = await rightsStore.list(uid);
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
     key,
@@ -155,7 +162,7 @@ export async function exportRightsBackup(passphrase: string): Promise<Blob> {
   return new Blob([JSON.stringify(backup)], { type: "application/vnd.driped.rights-backup+json" });
 }
 
-export async function importRightsBackup(file: Blob, passphrase: string): Promise<number> {
+export async function importRightsBackup(uid: string, file: Blob, passphrase: string): Promise<number> {
   const backup = JSON.parse(await file.text()) as RightsBackup;
   if (backup.version !== 1 || backup.kdf !== "PBKDF2-SHA256" || backup.iterations !== 600_000) {
     throw new Error("Unsupported Rights backup format.");
@@ -175,7 +182,7 @@ export async function importRightsBackup(file: Blob, passphrase: string): Promis
   if (!Array.isArray(records) || records.some((record) => !record.id || !record.token || !Array.isArray(record.events))) {
     throw new Error("Invalid Rights backup contents.");
   }
-  for (const record of records) await rightsStore.put(record);
+  for (const record of records) await rightsStore.put(uid, record);
   return records.length;
 }
 

@@ -18,6 +18,7 @@ import {
   type VerificationStep,
 } from "@/lib/proofs/steps";
 import { rightsStore, type LocalRightsRequest } from "@/lib/rights/store";
+import { useAuthStore } from "@/lib/stores/auth-store";
 
 const STEPS: StepName[] = ["origin", "signature", "inclusion", "consistency", "cosignatures"];
 const PINNED_KEY = process.env.NEXT_PUBLIC_RIGHTS_LOG_KEY ?? "";
@@ -161,6 +162,8 @@ function boardPackWitnessCount(bytes: Uint8Array, key: string): number {
 
 export default function ProofsPage() {
   const reduceMotion = useReducedMotion();
+  const user = useAuthStore((state) => state.user);
+  const authLoading = useAuthStore((state) => state.isLoading);
   const inputRef = useRef<HTMLInputElement>(null);
   const [key, setKey] = useState(PINNED_KEY);
   const [status, setStatus] = useState<"idle" | "checking" | "pass" | "fail">("idle");
@@ -172,8 +175,12 @@ export default function ProofsPage() {
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
-    void rightsStore.list().then(setRecords).catch(() => setRecords([]));
-  }, []);
+    if (authLoading || !user?.id) {
+      setRecords([]);
+      return;
+    }
+    void rightsStore.list(user.id).then(setRecords).catch(() => setRecords([]));
+  }, [authLoading, user?.id]);
 
   const verifyFile = async (file: File) => {
     setStatus("checking");
