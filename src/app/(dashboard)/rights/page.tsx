@@ -33,6 +33,7 @@ import { addRightsPushSubscription } from "@/lib/rights/api";
 import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
 import { processRepliesSequentially } from "@/lib/rights/reply-processing";
 import { replyTimestamp } from "@/lib/rights/reply-timestamp";
+import { rightsStateForReplyHandling } from "@/lib/rights/local-state";
 import { availableRightsActions } from "@/lib/rights/available-actions";
 import { replyDkimConfirmation } from "@/lib/rights/reply-confirmation";
 
@@ -258,6 +259,7 @@ export default function RightsPage() {
         raw: found.raw,
         salt,
         receipt: result.receipt,
+        replyDays: result.state.replyDays,
         gmailMessageId: found.id,
         threadId: found.threadId,
         emailHash: await sha256(found.raw),
@@ -277,7 +279,9 @@ export default function RightsPage() {
 
   const checkReplies = async (request: RightsRequest) => {
     const local = localFor(request.id);
-    const grievanceAnswer = request.state.status === "grievance_sent" || request.state.status === "grievance_overdue";
+    const initialState = local ? rightsStateForReplyHandling(request.state, local) : request.state;
+    let replyState = initialState;
+    const grievanceAnswer = initialState.status === "grievance_sent" || initialState.status === "grievance_overdue";
     const sent = local?.events.find((event) => event.event === (grievanceAnswer ? "grievance_sent" : "sent") && event.gmailMessageId);
     if (!local || !sent?.gmailMessageId) {
       setMessage(grievanceAnswer
@@ -314,13 +318,13 @@ export default function RightsPage() {
       const result = await processRepliesSequentially(
         confirmedReplies,
         () =>
-          local.state.status === "sent" ||
-          local.state.status === "no_reply" ||
-          local.state.status === "grievance_sent" ||
-          local.state.status === "grievance_overdue",
+          replyState.status === "sent" ||
+          replyState.status === "no_reply" ||
+          replyState.status === "grievance_sent" ||
+          replyState.status === "grievance_overdue",
         async ({ reply, dkimResult }) => {
           const salt = crypto.getRandomValues(new Uint8Array(32));
-          const timestamp = replyTimestamp(reply.internalDate, request.state.lastEventAt, unixNow());
+          const timestamp = replyTimestamp(reply.internalDate, replyState.lastEventAt, unixNow());
           return {
             dkimResult,
             salt,
@@ -354,6 +358,7 @@ export default function RightsPage() {
             emailHash: prepared.emailHash,
           });
           local.state = result.state;
+          replyState = result.state;
         },
         async ({ reply }, prepared) => {
           local.events.push({
@@ -406,6 +411,7 @@ export default function RightsPage() {
         raw: found.raw,
         salt,
         receipt: result.receipt,
+        penaltyAcknowledged: true,
         gmailMessageId: found.id,
         threadId: found.threadId,
         emailHash: await sha256(found.raw),

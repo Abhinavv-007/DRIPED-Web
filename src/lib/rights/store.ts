@@ -1,6 +1,7 @@
 import type { RightsDirectoryEntry, RightsRequest, RightsState, RightType } from "./types";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { messageCommitment } from "@driped/rights";
+import { replayLocalRightsState } from "./local-state";
 
 const DB_PREFIX = "driped-rights-";
 const DB_VERSION = 1;
@@ -20,6 +21,8 @@ export interface LocalRightsEvent {
   receipt?: unknown;
   dkimResult?: unknown;
   unsatisfactory?: boolean;
+  penaltyAcknowledged?: boolean;
+  replyDays?: number;
   gmailDate?: number;
   gmailMessageId?: string;
   threadId?: string;
@@ -222,7 +225,7 @@ export async function importRightsBackup(
   for (const record of records) {
     const local = await rightsStore.get(uid, record.id);
     if (!local) {
-      await rightsStore.put(uid, record);
+      await rightsStore.put(uid, { ...record, state: replayLocalRightsState(record) });
       result.importedRecords += 1;
       result.importedEvents += record.events.length;
       continue;
@@ -240,9 +243,8 @@ export async function importRightsBackup(
         result.conflicts += 1;
       }
     }
-    if (mergedEvents.length !== local.events.length) {
-      await rightsStore.put(uid, { ...local, events: mergedEvents });
-    }
+    const merged = { ...local, events: mergedEvents };
+    await rightsStore.put(uid, { ...merged, state: replayLocalRightsState(merged) });
   }
   return result;
 }

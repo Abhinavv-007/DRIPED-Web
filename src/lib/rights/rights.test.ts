@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { unzipSync } from "fflate";
 import { decodeBase64, decodeHex } from "@driped/proof";
-import { messageCommitment, verifyRightsReceipt } from "@driped/rights";
+import { applyEvent, initialRightsState, messageCommitment, verifyRightsReceipt } from "@driped/rights";
 import rightsVector from "../../../spec/vectors/rights.json";
 import { composeRightsEmail, rightsSentMessageQuery } from "./compose";
 import { findSentMessage, findThreadReplies } from "./finder";
 import { extractRightsDomains, lookupDirectoryForMessages } from "../hooks/use-rights-scan";
 import { lookupDirectory } from "./api";
 import { exportRightsBackup, importRightsBackup, rightsStore, type LocalRightsRequest } from "./store";
+import { rightsStateForReplyHandling } from "./local-state";
 
 vi.mock("@/lib/firebase", () => ({
   getGmailAccessToken: vi.fn(async () => "read-only-gmail-token"),
@@ -82,7 +83,10 @@ describe("Rights local records", () => {
     const newer: LocalRightsRequest = {
       ...older,
       company: "New name",
-      state: { status: "replied" } as LocalRightsRequest["state"],
+      state: applyEvent(
+        applyEvent(initialRightsState(1, "access"), { type: "sent", at: 2 }),
+        { type: "reply", at: 4 },
+      ),
       events: [{ id: "event-1", event: "sent", at: 4, raw: new Uint8Array([2]), salt: new Uint8Array(32).fill(2), receipt: { newer: true } }],
     };
     await rightsStore.put(backupUser, older);
@@ -101,6 +105,43 @@ describe("Rights local records", () => {
     expect(restored?.events.map((event) => event.id)).toEqual(["event-1", "event-2"]);
     await rightsStore.delete(backupUser, "backup-merge");
     await rightsStore.delete(localUser, "backup-merge");
+  });
+
+  it("recomputes status after importing a sent proof onto a draft record", async () => {
+    const sourceUid = "state-backup-source";
+    const targetUid = "state-backup-target";
+    const createdAt = 1_700_000_000;
+    const draftState = initialRightsState(createdAt, "access");
+    const record: LocalRightsRequest = {
+      id: "state-replay",
+      token: "DPDP-ABCD-EFGH",
+      company: "Example",
+      type: "access",
+      createdAt,
+      state: draftState,
+      events: [{
+        id: "sent-message",
+        event: "sent",
+        at: createdAt + 10,
+        replyDays: 30,
+        raw: new Uint8Array([1]),
+        salt: new Uint8Array(32),
+        receipt: { verified: true },
+        gmailMessageId: "sent-message",
+        threadId: "thread-1",
+      }],
+    };
+    await rightsStore.put(sourceUid, record);
+    await rightsStore.put(targetUid, { ...record, events: [] });
+    const backup = await exportRightsBackup(sourceUid, "twelve characters!");
+    await importRightsBackup(targetUid, backup, "twelve characters!");
+    const restored = await rightsStore.get(targetUid, record.id);
+    if (!restored) throw new Error("Imported record is missing.");
+    expect(restored.state.status).toBe("sent");
+    const effective = rightsStateForReplyHandling(draftState, restored);
+    expect(applyEvent(effective, { type: "reply", at: effective.lastEventAt + 1 }).status).toBe("replied");
+    await rightsStore.delete(sourceUid, record.id);
+    await rightsStore.delete(targetUid, record.id);
   });
 });
 
