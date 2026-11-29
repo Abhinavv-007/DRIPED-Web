@@ -1,3 +1,4 @@
+// Generated from packages/verify-cli/src/audit-bundle.ts; source sha256: d7a45dff4eebb9b4b0aff76656301309010eb7fda6485fa3a08df9483f981720
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
   decodeBase64,

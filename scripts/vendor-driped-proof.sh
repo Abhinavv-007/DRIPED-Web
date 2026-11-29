@@ -9,6 +9,8 @@ fi
 proof_root="$(cd "$1" && pwd)"
 web_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source_sha="$(git -C "$proof_root" rev-parse HEAD)"
+audit_source="$proof_root/packages/verify-cli/src/audit-bundle.ts"
+audit_hash="$(sha256sum "$audit_source" | cut -d ' ' -f 1)"
 
 (
   cd "$proof_root"
@@ -28,4 +30,8 @@ for package in proof rights; do
     -exec cp {} "$target_dist/" \;
 done
 
-printf '%s\n' "$source_sha" > "$web_root/vendor/@driped/VERSION"
+{
+  printf '// Generated from packages/verify-cli/src/audit-bundle.ts; source sha256: %s\n' "$audit_hash"
+  sed 's/0n/BigInt(0)/g' "$audit_source"
+} > "$web_root/src/lib/proofs/audit-bundle.ts"
+printf '%s\naudit-bundle.ts sha256:%s\n' "$source_sha" "$audit_hash" > "$web_root/vendor/@driped/VERSION"
