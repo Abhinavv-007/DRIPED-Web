@@ -4,13 +4,17 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/generate-headers.mjs",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@driped/proof": "file:vendor/@driped/proof",
+    "@driped/rights": "file:vendor/@driped/rights",
     "@base-ui/react": "^1.4.1",
-    "@opennextjs/cloudflare": "^1.19.4",
+    "@opennextjs/cloudflare": "1.19.6",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-checkbox": "^1.3.3",
     "@radix-ui/react-dialog": "^1.1.15",
@@ -29,11 +33,14 @@
     "@radix-ui/react-toggle-group": "^1.1.11",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@tanstack/react-query": "^5.99.2",
+    "@noble/curves": "^2.0.1",
+    "@noble/hashes": "^2.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
     "firebase": "^12.12.1",
+    "fflate": "^0.8.2",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.8.0",
     "next": "16.2.4",
@@ -48,6 +55,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@next/env": "16.2.4",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -56,6 +64,9 @@
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "fake-indexeddb": "^6.2.4",
+    "jsdom": "^26.1.0",
+    "vitest": "^3.2.4",
     "wrangler": "^4.85.0"
   }
 }

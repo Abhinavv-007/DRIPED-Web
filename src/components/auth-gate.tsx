@@ -15,6 +15,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const onboardingComplete = useAuthStore((s) => s.onboardingComplete);
   const setUser = useAuthStore((s) => s.setUser);
   const setAuthenticated = useAuthStore((s) => s.setAuthenticated);
+  const setLoading = useAuthStore((s) => s.setLoading);
 
   // Firebase listener — runs once, updates store in background
   useEffect(() => {
@@ -45,11 +46,12 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           setUser(null);
           setAuthenticated(false);
         }
+        setLoading(false);
       });
-    }).catch(() => {});
+    }).catch(() => setLoading(false));
 
     return () => unsubscribe?.();
-  }, [setUser, setAuthenticated]);
+  }, [setUser, setAuthenticated, setLoading]);
 
   // Redirect logic — runs on every relevant state change
   useEffect(() => {

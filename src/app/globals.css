@@ -551,6 +551,33 @@
   animation: gradient-shift 3s ease-in-out infinite;
 }
 
+@layer components {
+  .neo-button-primary,
+  .neo-button-secondary {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border-2 border-foreground px-4 py-2 text-sm font-bold transition-transform;
+    box-shadow: 3px 3px 0 var(--foreground);
+  }
+  .neo-button-primary {
+    @apply bg-primary text-primary-foreground;
+  }
+  .neo-button-secondary {
+    @apply bg-secondary text-secondary-foreground;
+  }
+  .neo-button-primary:hover:not(:disabled),
+  .neo-button-secondary:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--foreground);
+  }
+  .neo-button-primary:focus-visible,
+  .neo-button-secondary:focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+  .neo-button-primary:disabled,
+  .neo-button-secondary:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+}
+
 /* Tilt effect for stat cards */
 .tilt-card {
   transition: transform 0.2s ease-out;
