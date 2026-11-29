@@ -161,17 +161,45 @@ describe("Rights client helpers", () => {
   });
 
   it("finds a matching sent Gmail message using read-only fetches", async () => {
-    const raw = "From: me@example.invalid\r\nSubject: Re: ACCESS   request - DPDP-ABCD-EFGH (updated)\r\n\r\nSent";
+    const raw = "From: me@example.invalid\r\nSubject: ACCESS   request - DPDP-ABCD-EFGH (updated)\r\n\r\nSent";
     const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "message-1", threadId: "thread-1" }] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "message-1", threadId: "thread-1", raw: encoded }) });
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "message-1", threadId: "thread-1", raw: encoded, internalDate: "1000", labelIds: ["SENT"] }) });
     vi.stubGlobal("fetch", fetchMock);
-    const found = await findSentMessage("DPDP-ABCD-EFGH", "sent", "Access request DPDP-ABCD-EFGH");
+    const found = await findSentMessage("DPDP-ABCD-EFGH", "sent", "Access request DPDP-ABCD-EFGH", "me@example.invalid");
     expect(found.id).toBe("message-1");
     expect(found.threadId).toBe("thread-1");
     expect(new TextDecoder().decode(found.raw)).toContain("Sent");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips a forwarded copy returned first and selects the original sent message", async () => {
+    const encode = (value: string) => btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const forwarded = encode("From: me@example.invalid\r\nSubject: Fwd: Access request DPDP-ABCD-EFGH\r\n\r\nForwarded");
+    const original = encode("From: me@example.invalid\r\nSubject: Access request DPDP-ABCD-EFGH\r\n\r\nOriginal");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [
+        { id: "forwarded", threadId: "thread-1" },
+        { id: "original", threadId: "thread-1" },
+      ] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        id: "forwarded", threadId: "thread-1", raw: forwarded, internalDate: "2000", labelIds: ["SENT"],
+      }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        id: "original", threadId: "thread-1", raw: original, internalDate: "1000", labelIds: ["SENT"],
+      }) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const found = await findSentMessage(
+      "DPDP-ABCD-EFGH",
+      "sent",
+      "Access request DPDP-ABCD-EFGH",
+      "me@example.invalid",
+    );
+
+    expect(found.id).toBe("original");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("excludes Gmail message IDs already recorded locally", async () => {
@@ -184,6 +212,7 @@ describe("Rights client helpers", () => {
       "DPDP-ABCD-EFGH",
       "sent",
       "Access request DPDP-ABCD-EFGH",
+      "me@example.invalid",
       ["message-1"],
     )).rejects.toThrow("No sent request message");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -231,12 +260,13 @@ describe("Rights client helpers", () => {
     const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "original", threadId: "thread-1" }] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "original", threadId: "thread-1", raw: encoded }) });
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "original", threadId: "thread-1", raw: encoded, labelIds: ["SENT"] }) });
     vi.stubGlobal("fetch", fetchMock);
     await expect(findSentMessage(
       "DPDP-ABCD-EFGH",
       "grievance_sent",
       "Grievance request DPDP-ABCD-EFGH",
+      "me@example.invalid",
     )).rejects.toThrow("No sent grievance message");
   });
 
@@ -245,12 +275,13 @@ describe("Rights client helpers", () => {
     const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "grievance", threadId: "thread-1" }] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "grievance", threadId: "thread-1", raw: encoded }) });
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "grievance", threadId: "thread-1", raw: encoded, labelIds: ["SENT"] }) });
     vi.stubGlobal("fetch", fetchMock);
     await expect(findSentMessage(
       "DPDP-ABCD-EFGH",
       "sent",
       "Access request DPDP-ABCD-EFGH",
+      "me@example.invalid",
     )).rejects.toThrow("No sent request message");
   });
 

@@ -62,6 +62,7 @@ export async function findSentMessage(
   token: string,
   expectedKind: SentEventKind,
   expectedSubject: string,
+  userEmail: string,
   previouslyRecordedIds: readonly string[] = [],
 ): Promise<FoundMessage> {
   const access = await accessToken();
@@ -75,24 +76,46 @@ export async function findSentMessage(
   const normalizedToken = normalizedSubject(token);
   const normalizedExpected = normalizedSubject(expectedSubject);
   const expectedTitle = normalizedExpected.replace(normalizedToken, "").trim();
+  const ownAddress = userEmail.trim().toLowerCase();
+  const matches: FoundMessage[] = [];
   for (const candidate of result.messages) {
     if (excluded.has(candidate.id)) continue;
-    const message = await gmail<{ id: string; threadId: string; raw: string; internalDate?: string }>(
+    const message = await gmail<{
+      id: string;
+      threadId: string;
+      raw: string;
+      internalDate?: string;
+      labelIds?: string[];
+    }>(
       `/messages/${encodeURIComponent(candidate.id)}?format=raw`,
       access,
     );
     const raw = decodeBase64Url(message.raw);
     const subject = normalizedSubject(rawHeader(raw, "subject") ?? "");
+    const from = rawHeader(raw, "from") ?? "";
+    const sender = (from.match(/<([^<>]+)>/u)?.[1] ?? from).trim().toLowerCase();
     const originalRequestGrievance = expectedKind === "sent" && subject.includes("grievance request");
+    const forwardedOrReply = /^(?:fwd?|re)\s*:/u.test(subject);
     if (
+      message.labelIds?.includes("SENT") &&
+      ownAddress.length > 0 &&
+      sender === ownAddress &&
       subject.includes(normalizedToken) &&
       expectedTitle.length > 0 &&
       subject.includes(expectedTitle) &&
-      !originalRequestGrievance
+      !originalRequestGrievance &&
+      !forwardedOrReply
     ) {
-      return { id: message.id, threadId: message.threadId, raw, internalDate: message.internalDate };
+      matches.push({ id: message.id, threadId: message.threadId, raw, internalDate: message.internalDate });
     }
   }
+  matches.sort((left, right) => {
+    const leftDate = Number(left.internalDate);
+    const rightDate = Number(right.internalDate);
+    return (Number.isFinite(leftDate) ? leftDate : Number.POSITIVE_INFINITY) -
+      (Number.isFinite(rightDate) ? rightDate : Number.POSITIVE_INFINITY);
+  });
+  if (matches[0]) return matches[0];
   const label = expectedKind === "grievance_sent" ? "grievance" : "request";
   throw new Error(`No sent ${label} message with the expected subject was found.`);
 }
