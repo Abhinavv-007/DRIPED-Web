@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Home, Layers, BarChart3, CreditCard, User } from "lucide-react";
+import { Home, Layers, BarChart3, CreditCard, User, Scale, BadgeCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -11,6 +11,8 @@ const NAV_ITEMS = [
   { href: "/subscriptions", icon: Layers, label: "Subs" },
   { href: "/analytics", icon: BarChart3, label: "Stats" },
   { href: "/payments", icon: CreditCard, label: "Pay" },
+  { href: "/rights", icon: Scale, label: "Rights" },
+  { href: "/proofs", icon: BadgeCheck, label: "Proofs" },
   { href: "/profile", icon: User, label: "Me" },
 ];
 

@@ -16,6 +16,8 @@ import {
   LogOut,
   PiggyBank,
   TrendingUp,
+  Scale,
+  BadgeCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/lib/stores/app-store";
@@ -32,6 +34,8 @@ const NAV_ITEMS = [
   { href: "/forecast", icon: TrendingUp, label: "Forecast" },
   { href: "/analytics", icon: BarChart3, label: "Analytics" },
   { href: "/payments", icon: CreditCard, label: "Payments" },
+  { href: "/rights", icon: Scale, label: "Rights" },
+  { href: "/proofs", icon: BadgeCheck, label: "Proofs" },
   { href: "/profile", icon: User, label: "Profile" },
 ];
 

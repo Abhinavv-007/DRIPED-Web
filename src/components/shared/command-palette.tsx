@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Home, Layers, BarChart3, CreditCard, User, Plus,
+  Home, Layers, BarChart3, CreditCard, User, Plus, Scale, BadgeCheck,
   Moon, Sun, ScanSearch, LogOut, Search, Tag,
 } from "lucide-react";
 import { useAppStore } from "@/lib/stores/app-store";
@@ -86,6 +86,8 @@ export function CommandPalette() {
                   <Item icon={<CreditCard className="h-4 w-4" />} label="Payments" shortcut="G P" onSelect={() => go("/payments")} />
                   <Item icon={<Tag className="h-4 w-4" />} label="Categories" shortcut="G C" onSelect={() => go("/categories")} />
                   <Item icon={<User className="h-4 w-4" />} label="Profile" shortcut="G U" onSelect={() => go("/profile")} />
+                  <Item icon={<Scale className="h-4 w-4" />} label="Rights requests" onSelect={() => go("/rights")} />
+                  <Item icon={<BadgeCheck className="h-4 w-4" />} label="Proofs verifier" onSelect={() => go("/proofs")} />
                 </Command.Group>
 
                 <Command.Group heading="Actions">

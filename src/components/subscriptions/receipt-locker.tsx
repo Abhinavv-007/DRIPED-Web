@@ -2,9 +2,12 @@
 
 import { format } from "date-fns";
 import { Receipt, Mail } from "lucide-react";
-import { useReceipts } from "@/lib/hooks/use-receipts";
+import { useReceipts, type ReceiptRef } from "@/lib/hooks/use-receipts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CurrencyUtil } from "@/lib/utils/currency";
+import { useEffect, useState } from "react";
+import { rightsStore, type LocalRightsEvent } from "@/lib/rights/store";
+import { ProofVerifierDialog } from "@/components/rights/proof-verifier-dialog";
 
 /**
  * Renders the per-subscription receipt-locker card: a chronological list of
@@ -12,6 +15,20 @@ import { CurrencyUtil } from "@/lib/utils/currency";
  */
 export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
   const { data, isLoading } = useReceipts(subscriptionId);
+  const [proofs, setProofs] = useState<Record<string, LocalRightsEvent | null>>({});
+  const [activeProof, setActiveProof] = useState<LocalRightsEvent | null>(null);
+  const receipts = data ?? [];
+
+  useEffect(() => {
+    let live = true;
+    void Promise.all(receipts.map(async (receipt: ReceiptRef) => {
+      const match = await rightsStore.findForReceipt(receipt.email_hash, receipt.gmail_message_id);
+      return [receipt.id, match?.event ?? null] as const;
+    })).then((matches) => {
+      if (live) setProofs(Object.fromEntries(matches));
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [receipts]);
 
   if (isLoading) {
     return (
@@ -25,8 +42,6 @@ export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
       </section>
     );
   }
-
-  const receipts = data ?? [];
 
   return (
     <section className="brutal-card space-y-3 p-5">
@@ -66,6 +81,12 @@ export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
                 )}
               </div>
               <div className="text-right">
+                {Boolean(proofs[r.id]?.receipt) && (
+                  <div className="mb-1 flex items-center justify-end gap-2">
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300">Proof</span>
+                    <button className="text-xs font-bold underline" onClick={() => setActiveProof(proofs[r.id])}>Verify</button>
+                  </div>
+                )}
                 {r.amount != null && (
                   <p className="text-sm font-black tabular-nums">
                     {CurrencyUtil.formatAmount(r.amount, r.currency ?? "INR")}
@@ -81,6 +102,7 @@ export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
           ))}
         </div>
       )}
+      {activeProof && <ProofVerifierDialog event={activeProof} onClose={() => setActiveProof(null)} />}
     </section>
   );
 }
