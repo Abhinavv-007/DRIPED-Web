@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/generate-headers.mjs",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
