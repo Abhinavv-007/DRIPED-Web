@@ -33,7 +33,7 @@ import { addRightsPushSubscription } from "@/lib/rights/api";
 import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
 import { processRepliesSequentially } from "@/lib/rights/reply-processing";
 import { replyTimestamp } from "@/lib/rights/reply-timestamp";
-import { rightsStateForReplyHandling } from "@/lib/rights/local-state";
+import { replyEvidenceIsLate, rightsStateForReplyHandling } from "@/lib/rights/local-state";
 import { resolveRightsDirectoryEntry } from "@/lib/rights/directory-entry";
 import { availableRightsActions } from "@/lib/rights/available-actions";
 import { replyDkimConfirmation } from "@/lib/rights/reply-confirmation";
@@ -539,6 +539,10 @@ export default function RightsPage() {
   const downloadBoardPack = async (request: RightsRequest) => {
     const local = localFor(request.id);
     if (!local) return;
+    const effectiveRequest = {
+      ...request,
+      state: rightsStateForReplyHandling(request.state, local),
+    };
     const verifierKey = process.env.NEXT_PUBLIC_RIGHTS_LOG_KEY || (await getRightsLogKey()).verifierKey;
     const messages = local.events
       .filter((event) => event.raw && event.salt && event.receipt)
@@ -548,7 +552,7 @@ export default function RightsPage() {
         salt: event.salt!,
         receipt: event.receipt as never,
       }));
-    const zip = buildBoardPack({ request, timeline: request.events ?? [], messages, verifierKey });
+    const zip = buildBoardPack({ request: effectiveRequest, timeline: request.events ?? [], messages, verifierKey });
     const url = URL.createObjectURL(new Blob([zip.slice().buffer as ArrayBuffer], { type: "application/zip" }));
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -695,10 +699,11 @@ export default function RightsPage() {
           </div>
         ) : requests.map((request, index) => {
           const local = localFor(request.id);
+          const state = local ? rightsStateForReplyHandling(request.state, local) : request.state;
           const events = request.events ?? [];
-          const deadlinePassed = nowSeconds > 0 && request.state.replyBy !== undefined && nowSeconds > request.state.replyBy;
-          const actions = availableRightsActions(request.state);
-          const grievanceDeadlinePassed = nowSeconds > 0 && request.state.grievanceSentAt !== undefined && nowSeconds >= request.state.grievanceSentAt + 90 * 86400;
+          const deadlinePassed = nowSeconds > 0 && state.replyBy !== undefined && nowSeconds > state.replyBy;
+          const actions = availableRightsActions(state);
+          const grievanceDeadlinePassed = nowSeconds > 0 && state.grievanceSentAt !== undefined && nowSeconds >= state.grievanceSentAt + 90 * 86400;
           return (
             <motion.article
               key={request.id}
@@ -712,9 +717,9 @@ export default function RightsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-heading text-lg font-black">{local?.company ?? request.companyId}</h3>
                     <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-black uppercase">{request.type}</span>
-                    <span className="rounded-full border border-foreground/25 px-2 py-1 text-[10px] font-black uppercase">{request.state.status.replace("_", " ")}</span>
+                    <span className="rounded-full border border-foreground/25 px-2 py-1 text-[10px] font-black uppercase">{state.status.replace("_", " ")}</span>
                   </div>
-                  <p className="mt-1 font-mono text-xs text-muted-foreground">Token {request.token} · reply by {request.state.replyBy ? new Date(request.state.replyBy * 1000).toLocaleDateString() : "not sent"}</p>
+                  <p className="mt-1 font-mono text-xs text-muted-foreground">Token {request.token} · reply by {state.replyBy ? new Date(state.replyBy * 1000).toLocaleDateString() : "not sent"}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {actions.includes("confirm_sent") && <button className="neo-button-primary text-xs" disabled={busy} onClick={() => void confirmSent(request)}>I&apos;ve sent it</button>}
@@ -731,11 +736,14 @@ export default function RightsPage() {
               <div className="space-y-2 border-l-2 border-foreground/20 pl-4">
                 {events.map((event) => {
                   const saved = local?.events.find((item) => item.event === event.event && item.at === event.at);
+                  const evidenceLate = event.event === "reply"
+                    ? replyEvidenceIsLate(saved?.gmailDate, state.replyBy) ?? state.late === true
+                    : false;
                   const key = `${request.id}:${event.event}:${event.at}`;
                   return (
                     <motion.div key={event.id} initial={reduceMotion ? false : { opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="relative flex flex-wrap items-center gap-2 text-sm">
                       <span className="absolute -left-[1.36rem] size-2 rounded-full border border-foreground bg-[color:var(--neo-gold)]" />
-                      <span className="font-bold capitalize">{event.event.replaceAll("_", " ")}</span>
+                      <span className="font-bold capitalize">{evidenceLate ? "late reply" : event.event.replaceAll("_", " ")}</span>
                       <span className="text-xs text-muted-foreground">{new Date(event.at * 1000).toLocaleString()}</span>
                       {saved?.gmailDate !== undefined && <span className="text-xs text-muted-foreground">Gmail date: {new Date(saved.gmailDate * 1000).toLocaleString()}</span>}
                       {Boolean(event.receipt) && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">Receipt</span>}
@@ -750,7 +758,7 @@ export default function RightsPage() {
                   );
                 })}
               </div>
-              {deadlinePassed && request.state.status === "sent" && (
+              {deadlinePassed && state.status === "sent" && (
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
                   <p className="text-sm font-bold">The response deadline has passed. Refresh after the Rights service records the no-reply transition.</p>
                   <button className="mt-2 neo-button-secondary text-xs" onClick={() => void refresh()}>Refresh status</button>
@@ -767,7 +775,7 @@ export default function RightsPage() {
                   }}>Start grievance</button>
                 </div>
               )}
-              {request.state.status === "grievance_sent" && grievanceDeadlinePassed && <p className="text-sm text-muted-foreground">The grievance response period has passed. Refresh while the Rights service records its overdue transition.</p>}
+              {state.status === "grievance_sent" && grievanceDeadlinePassed && <p className="text-sm text-muted-foreground">The grievance response period has passed. Refresh while the Rights service records its overdue transition.</p>}
             </motion.article>
           );
         })}

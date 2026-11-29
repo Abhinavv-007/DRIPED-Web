@@ -49,5 +49,20 @@ export function rightsStateForReplyHandling(
   record: LocalRightsRequest,
 ): RightsState {
   const derived = replayLocalRightsState(record);
-  return serverState.lastEventAt >= derived.lastEventAt ? serverState : derived;
+  const state = serverState.lastEventAt >= derived.lastEventAt ? serverState : derived;
+  if (state.status !== "replied" || state.late !== true || state.replyBy === undefined) return state;
+  const reply = [...record.events]
+    .filter((event) => event.event === "reply" && event.gmailDate !== undefined)
+    .sort((left, right) => right.at - left.at)[0];
+  if (reply && replyEvidenceIsLate(reply.gmailDate, state.replyBy) === false) {
+    const onTimeState = { ...state };
+    delete onTimeState.late;
+    return onTimeState;
+  }
+  return state;
+}
+
+export function replyEvidenceIsLate(gmailDate: number | undefined, replyBy: number | undefined): boolean | undefined {
+  if (gmailDate === undefined || replyBy === undefined) return undefined;
+  return gmailDate > replyBy;
 }
