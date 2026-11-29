@@ -17,7 +17,6 @@ import {
   buildBoardPack,
   messageCommitment,
   newRequestToken,
-  renderTemplate,
   templateMode,
   verifyRightsReceipt,
   type RightType,
@@ -31,14 +30,14 @@ import { useRightsScan, type RightsScanCompany } from "@/lib/hooks/use-rights-sc
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePush } from "@/lib/hooks/use-push";
 import { addRightsPushSubscription } from "@/lib/rights/api";
+import { renderRightsPreview } from "@/lib/rights/template-preview";
 
-const RIGHT_TYPES: Array<{ type: RightType; label: string; hint: string }> = [
+const RIGHT_TYPES: Array<{ type: Exclude<RightType, "grievance">; label: string; hint: string }> = [
   { type: "access", label: "Access", hint: "Request a copy of your personal data." },
   { type: "correction", label: "Correction", hint: "Correct inaccurate or incomplete data." },
   { type: "erasure", label: "Erasure", hint: "Request deletion where the law permits." },
   { type: "withdrawal", label: "Withdraw consent", hint: "Withdraw consent for processing." },
   { type: "nomination", label: "Nomination", hint: "Nominate someone to act for you." },
-  { type: "grievance", label: "Grievance", hint: "Escalate an unresolved rights request." },
 ];
 
 const cleanText = (value: string) => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim();
@@ -57,8 +56,13 @@ export default function RightsPage() {
   const [selectedCompany, setSelectedCompany] = useState<RightsScanCompany | null>(null);
   const [selectedType, setSelectedType] = useState<RightType>("access");
   const [draftRequest, setDraftRequest] = useState<RightsRequest | null>(null);
+  const [draftPreview, setDraftPreview] = useState<ReturnType<typeof renderRightsPreview> | null>(null);
   const [identifier, setIdentifier] = useState("");
   const [correction, setCorrection] = useState("");
+  const [nomineeName, setNomineeName] = useState("");
+  const [relationship, setRelationship] = useState("");
+  const [nomineeContact, setNomineeContact] = useState("");
+  const [templateError, setTemplateError] = useState("");
   const [wizardOpen, setWizardOpen] = useState(false);
   const [grievanceOpen, setGrievanceOpen] = useState<string | null>(null);
   const [boardReadyOpen, setBoardReadyOpen] = useState<string | null>(null);
@@ -107,8 +111,13 @@ export default function RightsPage() {
     setSelectedCompany(company);
     setIdentifier("");
     setCorrection("");
+    setNomineeName("");
+    setRelationship("");
+    setNomineeContact("");
     setSelectedType("access");
     setDraftRequest(null);
+    setDraftPreview(null);
+    setTemplateError("");
     setWizardOpen(true);
     if (company.directory?.status === "verified" && company.directory.channel.type === "email" && company.directory.identifier.kind === "email" && user?.email) setIdentifier(user.email);
   };
@@ -133,7 +142,7 @@ export default function RightsPage() {
   };
 
   const template = (request: Pick<RightsRequest, "token" | "type">, company: string, sentAt = nowSeconds) =>
-    renderTemplate(request.type, {
+    renderRightsPreview(request.type, {
       companyName: cleanText(company),
       identifier: {
         kind: selectedCompany?.directory?.identifier.kind ?? "email",
@@ -148,11 +157,18 @@ export default function RightsPage() {
       ...(request.type === "correction"
         ? { corrections: [{ field: "Personal data", current: "As currently recorded", corrected: cleanText(correction) }] }
         : {}),
+      ...(request.type === "nomination"
+        ? { nomineeName: cleanText(nomineeName), relationship: cleanText(relationship), nomineeContact: cleanText(nomineeContact) }
+        : {}),
     });
 
-  const openCompose = async (request: Pick<RightsRequest, "token" | "type">, company: string) => {
+  const openCompose = async (
+    request: Pick<RightsRequest, "token" | "type">,
+    company: string,
+    preview?: ReturnType<typeof renderRightsPreview>,
+  ) => {
     if (!canUseChannel) return;
-    const rendered = template(request, company);
+    const rendered = preview ?? template(request, company);
     const result = composeRightsEmail({
       to: selectedCompany?.directory?.channel.value ?? "",
       subject: rendered.subject,
@@ -166,18 +182,33 @@ export default function RightsPage() {
   };
 
   const createRequest = async () => {
-    if (!selectedCompany?.directory || !identifier.trim() || (selectedType === "correction" && !correction.trim())) return;
+    if (
+      !selectedCompany?.directory ||
+      !identifier.trim() ||
+      (selectedType === "correction" && !correction.trim()) ||
+      (selectedType === "nomination" && (!nomineeName.trim() || !relationship.trim() || !nomineeContact.trim()))
+    ) return;
+    const token = newRequestToken();
+    let rendered: ReturnType<typeof renderRightsPreview>;
+    try {
+      rendered = template({ token, type: selectedType }, selectedCompany.company);
+      setTemplateError("");
+    } catch (error) {
+      setTemplateError(error instanceof Error ? error.message : "Could not render the request preview.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
       const created = await createRightsRequest({
         companyId: selectedCompany.directory.id,
         type: selectedType,
-        token: newRequestToken(),
+        token,
       });
       const local = await ensureLocalRecord(created.request, selectedCompany.company, selectedCompany.directory);
       setLocalRecords((records) => [local, ...records.filter((item) => item.id !== local.id)]);
       setDraftRequest(created.request);
+      setDraftPreview(rendered);
       setMessage("Review the generated request before opening Gmail.");
       await refresh();
     } catch (error) {
@@ -318,29 +349,34 @@ export default function RightsPage() {
       return;
     }
     const now = unixNow();
-    const draft = renderTemplate("grievance", {
-      companyName: cleanText(local?.company ?? request.companyId),
-      identifier: { kind: directory.identifier.kind, value: cleanText(user?.email ?? identifier) },
-      userName: cleanText(user?.full_name || user?.email || "Data Principal"),
-      userEmail: cleanText(user?.email ?? ""),
-      token: request.token,
-      originalToken: request.token,
-      originalSentAt: request.state.sentAt ?? now,
-      sentAt: now,
-      replyBy: now + 30 * 86400,
-      mode: templateMode(now),
-    });
-    const result = composeRightsEmail({
-      to: directory.channel.value,
-      subject: draft.subject,
-      body: draft.body,
-    });
-    if ("tooLong" in result) {
-      setMessage("The grievance draft is too long to open in Gmail.");
-      return;
+    try {
+      const draft = renderRightsPreview("grievance", {
+        companyName: cleanText(local?.company ?? request.companyId),
+        identifier: { kind: directory.identifier.kind, value: cleanText(user?.email ?? identifier) },
+        userName: cleanText(user?.full_name || user?.email || "Data Principal"),
+        userEmail: cleanText(user?.email ?? ""),
+        token: request.token,
+        originalToken: request.token,
+        originalSentAt: request.state.sentAt ?? now,
+        sentAt: now,
+        replyBy: now + 30 * 86400,
+        mode: templateMode(now),
+      });
+      const result = composeRightsEmail({
+        to: directory.channel.value,
+        subject: draft.subject,
+        body: draft.body,
+      });
+      if ("tooLong" in result) {
+        setTemplateError("The grievance draft is too long to open in Gmail.");
+        return;
+      }
+      setTemplateError("");
+      window.open(result.url, "_blank", "noopener,noreferrer");
+      setGrievanceComposeOpened(true);
+    } catch (error) {
+      setTemplateError(error instanceof Error ? error.message : "Could not render the grievance draft.");
     }
-    window.open(result.url, "_blank", "noopener,noreferrer");
-    setGrievanceComposeOpened(true);
   };
 
   const markBoardReady = async (request: RightsRequest) => {
@@ -610,6 +646,7 @@ export default function RightsPage() {
                   <button className="mt-2 neo-button-secondary text-xs" onClick={() => {
                     setPenaltyAcknowledged(false);
                     setGrievanceComposeOpened(false);
+                    setTemplateError("");
                     setGrievanceOpen(request.id);
                   }}>Start grievance</button>
                 </div>
@@ -647,23 +684,35 @@ export default function RightsPage() {
               {selectedType === "correction" && <label className="block text-sm font-bold">What should be corrected?
                 <textarea required value={correction} onChange={(event) => setCorrection(cleanText(event.target.value))} className="mt-2 min-h-24 w-full rounded-lg border-2 border-foreground/40 bg-background p-3" />
               </label>}
+              {selectedType === "nomination" && <>
+                <label className="block text-sm font-bold">Nominee name
+                  <input required value={nomineeName} onChange={(event) => setNomineeName(cleanText(event.target.value))} className="mt-2 w-full rounded-lg border-2 border-foreground/40 bg-background p-3" />
+                </label>
+                <label className="block text-sm font-bold">Relationship
+                  <input required value={relationship} onChange={(event) => setRelationship(cleanText(event.target.value))} className="mt-2 w-full rounded-lg border-2 border-foreground/40 bg-background p-3" />
+                </label>
+                <label className="block text-sm font-bold">Nominee contact
+                  <input required value={nomineeContact} onChange={(event) => setNomineeContact(cleanText(event.target.value))} className="mt-2 w-full rounded-lg border-2 border-foreground/40 bg-background p-3" />
+                </label>
+              </>}
               {selectedCompany.directory?.status !== "verified" || selectedCompany.directory.channel.type !== "email" ? (
                 <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">We couldn&apos;t verify this company&apos;s channel — check their privacy policy</p>
               ) : <div className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">Verified channel: {selectedCompany.directory.channel.value}. The email address is used only for this request draft.</div>}
+              {templateError && <p role="alert" className="text-sm font-semibold text-destructive">{templateError}</p>}
               <div className="flex flex-wrap justify-end gap-2">
                 <button className="neo-button-secondary" onClick={() => setWizardOpen(false)}>Cancel</button>
-                <button className="neo-button-primary flex items-center gap-2" disabled={busy || !identifier.trim() || (selectedType === "correction" && !correction.trim()) || !selectedCompany.directory || !canUseChannel} onClick={() => void createRequest()}>
+                <button className="neo-button-primary flex items-center gap-2" disabled={busy || !identifier.trim() || (selectedType === "correction" && !correction.trim()) || (selectedType === "nomination" && (!nomineeName.trim() || !relationship.trim() || !nomineeContact.trim())) || !selectedCompany.directory || !canUseChannel} onClick={() => void createRequest()}>
                   {busy ? <LoaderCircle className="size-4 animate-spin" /> : <FileCheck2 className="size-4" />} Create preview
                 </button>
               </div>
               </> : <div className="space-y-4">
-                <h3 className="font-bold">Subject: {template(draftRequest, selectedCompany.company).subject}</h3>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border-2 border-foreground/20 bg-background p-4 text-sm">{template(draftRequest, selectedCompany.company).body}</pre>
+                <h3 className="font-bold">Subject: {draftPreview?.subject}</h3>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border-2 border-foreground/20 bg-background p-4 text-sm">{draftPreview?.body}</pre>
                 <p className="text-xs text-muted-foreground">Driped does not send mail. Review the draft in Gmail and send it yourself.</p>
                 <div className="flex justify-end gap-2">
                   <button className="neo-button-secondary" onClick={() => setWizardOpen(false)}>Close</button>
                   <button className="neo-button-primary flex items-center gap-2" disabled={!canUseChannel} onClick={() => {
-                    void openCompose(draftRequest, selectedCompany.company);
+                    void openCompose(draftRequest, selectedCompany.company, draftPreview ?? undefined);
                     setWizardOpen(false);
                     setMessage("Send the draft from Gmail, then choose “I’ve sent it” in the timeline.");
                   }}><Mail className="size-4" /> Open in Gmail</button>
@@ -678,6 +727,7 @@ export default function RightsPage() {
               <h2 className="font-heading text-xl font-black">Grievance wizard</h2>
               <p className="text-sm text-muted-foreground">Before proceeding, acknowledge the s.15 penalty of ₹10,000 for a knowingly false grievance.</p>
               <label className="flex gap-3 text-sm"><input type="checkbox" checked={penaltyAcknowledged} onChange={(event) => setPenaltyAcknowledged(event.target.checked)} /> I understand and acknowledge this declaration.</label>
+              {templateError && <p role="alert" className="text-sm font-semibold text-destructive">{templateError}</p>}
               <div className="flex justify-end gap-2">
                 <button className="neo-button-secondary" onClick={() => setGrievanceOpen(null)}>Cancel</button>
                 <button className="neo-button-secondary" disabled={!penaltyAcknowledged || busy} onClick={() => {
