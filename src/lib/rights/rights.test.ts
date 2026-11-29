@@ -161,7 +161,7 @@ describe("Rights client helpers", () => {
   });
 
   it("finds a matching sent Gmail message using read-only fetches", async () => {
-    const raw = "From: me@example.invalid\r\nSubject: Access request DPDP-ABCD-EFGH\r\n\r\nSent";
+    const raw = "From: me@example.invalid\r\nSubject: Re: ACCESS   request — DPDP-ABCD-EFGH (updated)\r\n\r\nSent";
     const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "message-1", threadId: "thread-1" }] }) })
@@ -172,6 +172,21 @@ describe("Rights client helpers", () => {
     expect(found.threadId).toBe("thread-1");
     expect(new TextDecoder().decode(found.raw)).toContain("Sent");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("excludes Gmail message IDs already recorded locally", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ messages: [{ id: "message-1", threadId: "thread-1" }] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(findSentMessage(
+      "DPDP-ABCD-EFGH",
+      "sent",
+      "Access request DPDP-ABCD-EFGH",
+      ["message-1"],
+    )).rejects.toThrow("No sent request message");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("excludes outgoing, own-address, and non-company thread messages", async () => {
@@ -223,6 +238,20 @@ describe("Rights client helpers", () => {
       "grievance_sent",
       "Grievance request DPDP-ABCD-EFGH",
     )).rejects.toThrow("No sent grievance message");
+  });
+
+  it("does not match grievance-titled mail as an original request", async () => {
+    const raw = "From: me@example.invalid\r\nSubject: Re: Grievance request DPDP-ABCD-EFGH\r\n\r\nGrievance";
+    const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "grievance", threadId: "thread-1" }] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "grievance", threadId: "thread-1", raw: encoded }) });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(findSentMessage(
+      "DPDP-ABCD-EFGH",
+      "sent",
+      "Access request DPDP-ABCD-EFGH",
+    )).rejects.toThrow("No sent request message");
   });
 
   it("extracts matched merchant domains from sanitized sender data", () => {

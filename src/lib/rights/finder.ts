@@ -54,6 +54,10 @@ function rawHeader(raw: Uint8Array, name: string): string | null {
   return finish();
 }
 
+function normalizedSubject(value: string): string {
+  return value.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
+}
+
 export async function findSentMessage(
   token: string,
   expectedKind: SentEventKind,
@@ -68,6 +72,9 @@ export async function findSentMessage(
   );
   if (!result.messages?.length) throw new Error("No sent message with this request token was found.");
   const excluded = new Set(previouslyRecordedIds);
+  const normalizedToken = normalizedSubject(token);
+  const normalizedExpected = normalizedSubject(expectedSubject);
+  const expectedTitle = normalizedExpected.replace(normalizedToken, "").trim();
   for (const candidate of result.messages) {
     if (excluded.has(candidate.id)) continue;
     const message = await gmail<{ id: string; threadId: string; raw: string; internalDate?: string }>(
@@ -75,9 +82,13 @@ export async function findSentMessage(
       access,
     );
     const raw = decodeBase64Url(message.raw);
+    const subject = normalizedSubject(rawHeader(raw, "subject") ?? "");
+    const originalRequestGrievance = expectedKind === "sent" && subject.includes("grievance request");
     if (
-      new TextDecoder().decode(raw).includes(token) &&
-      rawHeader(raw, "subject") === expectedSubject
+      subject.includes(normalizedToken) &&
+      expectedTitle.length > 0 &&
+      subject.includes(expectedTitle) &&
+      !originalRequestGrievance
     ) {
       return { id: message.id, threadId: message.threadId, raw, internalDate: message.internalDate };
     }
