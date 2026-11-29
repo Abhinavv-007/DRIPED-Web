@@ -19,6 +19,7 @@ export interface LocalRightsEvent {
   salt?: Uint8Array;
   receipt?: unknown;
   dkimResult?: unknown;
+  unsatisfactory?: boolean;
   gmailMessageId?: string;
   threadId?: string;
   emailHash?: string;

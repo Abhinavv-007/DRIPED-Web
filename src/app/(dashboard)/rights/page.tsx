@@ -32,6 +32,7 @@ import { usePush } from "@/lib/hooks/use-push";
 import { addRightsPushSubscription } from "@/lib/rights/api";
 import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
 import { processRepliesSequentially } from "@/lib/rights/reply-processing";
+import { availableRightsActions } from "@/lib/rights/available-actions";
 
 const RIGHT_TYPES: Array<{ type: Exclude<RightType, "grievance">; label: string; hint: string }> = [
   { type: "access", label: "Access", hint: "Request a copy of your personal data." },
@@ -271,9 +272,12 @@ export default function RightsPage() {
 
   const checkReplies = async (request: RightsRequest) => {
     const local = localFor(request.id);
-    const sent = local?.events.find((event) => event.event === "sent" && event.gmailMessageId);
+    const grievanceAnswer = request.state.status === "grievance_sent" || request.state.status === "grievance_overdue";
+    const sent = local?.events.find((event) => event.event === (grievanceAnswer ? "grievance_sent" : "sent") && event.gmailMessageId);
     if (!local || !sent?.gmailMessageId) {
-      setMessage("Verify the sent message first so Driped can find its thread.");
+      setMessage(grievanceAnswer
+        ? "Verify the grievance message first so Driped can find its reply thread."
+        : "Verify the sent message first so Driped can find its thread.");
       return;
     }
     setBusy(true);
@@ -285,7 +289,11 @@ export default function RightsPage() {
       }
       const result = await processRepliesSequentially(
         replies,
-        () => local.state.status === "sent" || local.state.status === "no_reply",
+        () =>
+          local.state.status === "sent" ||
+          local.state.status === "no_reply" ||
+          local.state.status === "grievance_sent" ||
+          local.state.status === "grievance_overdue",
         async (reply) => {
           const salt = crypto.getRandomValues(new Uint8Array(32));
           return {
@@ -297,15 +305,23 @@ export default function RightsPage() {
           };
         },
         async (reply, prepared) => {
-          const result = await addRightsEvent(request.id, "reply", prepared.at, { c: prepared.commitment });
+          const unsatisfactory = grievanceAnswer
+            ? !window.confirm("Was the grievance response satisfactory? Choose OK for yes, Cancel for no.")
+            : undefined;
+          const eventKind = grievanceAnswer ? "grievance_answered" : "reply";
+          const result = await addRightsEvent(request.id, eventKind, prepared.at, {
+            c: prepared.commitment,
+            ...(grievanceAnswer ? { unsatisfactory } : {}),
+          });
           local.events.push({
             id: reply.id,
-            event: "reply",
+            event: eventKind,
             at: prepared.at,
             raw: reply.raw,
             salt: prepared.salt,
             commitment: prepared.commitment,
             receipt: result.receipt,
+            ...(grievanceAnswer ? { unsatisfactory } : {}),
             dkimResult: prepared.dkimResult,
             gmailMessageId: reply.id,
             threadId: reply.threadId,
@@ -316,7 +332,7 @@ export default function RightsPage() {
         async (reply, prepared) => {
           local.events.push({
             id: reply.id,
-            event: "reply_supplement",
+            event: grievanceAnswer ? "grievance_answer_supplement" : "reply_supplement",
             at: prepared.at,
             raw: reply.raw,
             salt: prepared.salt,
@@ -364,6 +380,7 @@ export default function RightsPage() {
         salt,
         receipt: result.receipt,
         gmailMessageId: found.id,
+        threadId: found.threadId,
         emailHash: await sha256(found.raw),
       });
       local.state = result.state;
@@ -621,8 +638,7 @@ export default function RightsPage() {
           const local = localFor(request.id);
           const events = request.events ?? [];
           const deadlinePassed = nowSeconds > 0 && request.state.replyBy !== undefined && nowSeconds > request.state.replyBy;
-          const grievanceEligible = request.state.status === "no_reply" || (request.state.status === "replied" && request.state.late === true);
-          const boardEligible = request.state.status === "grievance_overdue" || (request.state.status === "grievance_answered" && request.state.unsatisfactory === true);
+          const actions = availableRightsActions(request.state);
           const grievanceDeadlinePassed = nowSeconds > 0 && request.state.grievanceSentAt !== undefined && nowSeconds >= request.state.grievanceSentAt + 90 * 86400;
           return (
             <motion.article
@@ -642,14 +658,14 @@ export default function RightsPage() {
                   <p className="mt-1 font-mono text-xs text-muted-foreground">Token {request.token} · reply by {request.state.replyBy ? new Date(request.state.replyBy * 1000).toLocaleDateString() : "not sent"}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {request.state.status === "draft" && <button className="neo-button-primary text-xs" disabled={busy} onClick={() => void confirmSent(request)}>I&apos;ve sent it</button>}
-                  {request.state.status === "sent" && <button className="neo-button-secondary text-xs" disabled={busy} onClick={() => void checkReplies(request)}>Check replies</button>}
-                  {boardEligible && <button className="neo-button-primary text-xs" onClick={() => {
+                  {actions.includes("confirm_sent") && <button className="neo-button-primary text-xs" disabled={busy} onClick={() => void confirmSent(request)}>I&apos;ve sent it</button>}
+                  {actions.includes("check_replies") && <button className="neo-button-secondary text-xs" disabled={busy} onClick={() => void checkReplies(request)}>Check replies</button>}
+                  {actions.includes("prepare_board_pack") && <button className="neo-button-primary text-xs" onClick={() => {
                     setBoardReadyAcknowledged(false);
                     setBoardReadyOpen(request.id);
                   }}>Prepare Board pack</button>}
-                  {request.state.status === "board_ready" && <button className="neo-button-secondary flex items-center gap-1 text-xs" onClick={() => void downloadBoardPack(request)}><Download className="size-3" /> Board pack</button>}
-                  {request.state.status !== "closed" && request.state.status !== "draft" && <button className="neo-button-secondary text-xs" disabled={busy} onClick={() => void closeRequest(request)}>Close</button>}
+                  {actions.includes("download_board_pack") && <button className="neo-button-secondary flex items-center gap-1 text-xs" onClick={() => void downloadBoardPack(request)}><Download className="size-3" /> Board pack</button>}
+                  {actions.includes("close") && <button className="neo-button-secondary text-xs" disabled={busy} onClick={() => void closeRequest(request)}>Close</button>}
                   <button aria-label="Delete request" className="neo-button-secondary p-2 text-destructive" disabled={busy} onClick={() => void removeRequest(request)}><Trash2 className="size-4" /></button>
                 </div>
               </div>
@@ -680,7 +696,7 @@ export default function RightsPage() {
                   <button className="mt-2 neo-button-secondary text-xs" onClick={() => void refresh()}>Refresh status</button>
                 </div>
               )}
-              {grievanceEligible && (
+              {actions.includes("start_grievance") && (
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
                   <p className="text-sm font-bold">The response deadline has passed.</p>
                   <button className="mt-2 neo-button-secondary text-xs" onClick={() => {
