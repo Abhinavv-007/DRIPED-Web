@@ -5,12 +5,15 @@ import { messageCommitment, verifyRightsReceipt } from "@driped/rights";
 import rightsVector from "../../../spec/vectors/rights.json";
 import { composeRightsEmail, rightsSentMessageQuery } from "./compose";
 import { findSentMessage } from "./finder";
-import { extractRightsDomains } from "../hooks/use-rights-scan";
+import { extractRightsDomains, lookupDirectoryForMessages } from "../hooks/use-rights-scan";
+import { lookupDirectory } from "./api";
 import { exportRightsBackup, importRightsBackup, rightsStore, type LocalRightsRequest } from "./store";
 
 vi.mock("@/lib/firebase", () => ({
   getGmailAccessToken: vi.fn(async () => "read-only-gmail-token"),
 }));
+
+vi.mock("./api", () => ({ lookupDirectory: vi.fn(async () => ({ entries: [] })) }));
 
 describe("Rights local records", () => {
   beforeEach(async () => {
@@ -77,6 +80,30 @@ describe("Rights client helpers", () => {
       { from: "Netflix <no-reply@netflix.com>", subject: "Welcome" },
     ]);
     expect(domains.get("netflix.com")?.count).toBe(2);
+  });
+
+  it("looks up only unique sender domains and never sends subjects or addresses", async () => {
+    const messages = [
+      { from: "Netflix <no-reply@netflix.com>", subject: "Welcome to Netflix" },
+      { from: "Netflix <billing@netflix.com>", subject: "Payment for Netflix" },
+      { from: "Amazon <no-reply@amazon.com>", subject: "Welcome to Amazon" },
+    ];
+    await lookupDirectoryForMessages(messages);
+    expect(lookupDirectory).toHaveBeenCalledWith(["netflix.com", "amazon.com"]);
+    expect(JSON.stringify(vi.mocked(lookupDirectory).mock.calls)).not.toContain("Welcome");
+    expect(JSON.stringify(vi.mocked(lookupDirectory).mock.calls)).not.toContain("no-reply");
+  });
+
+  it("shows Receipt Locker proof matches by message ID or email hash only", async () => {
+    const record: LocalRightsRequest = {
+      id: "receipt-match", token: "DPDP-ABCD-EFGH", company: "Example", type: "access",
+      createdAt: 1, state: {} as LocalRightsRequest["state"],
+      events: [{ event: "sent", at: 2, gmailMessageId: "gmail-1", emailHash: "hash-1", receipt: { v: 1 } }],
+    };
+    await rightsStore.put(record);
+    expect((await rightsStore.findForReceipt("other", "gmail-1"))?.event.receipt).toEqual({ v: 1 });
+    expect((await rightsStore.findForReceipt("hash-1", null))?.event.receipt).toEqual({ v: 1 });
+    expect(await rightsStore.findForReceipt("other", "missing")).toBeNull();
   });
 
   it("reproduces the copied Rights commitment and verifies its receipt vector", () => {

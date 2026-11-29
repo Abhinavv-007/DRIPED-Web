@@ -61,6 +61,16 @@ export function extractRightsDomains(messages: Array<{ from?: string; subject?: 
   return counts;
 }
 
+export async function lookupDirectoryForMessages(messages: Array<{ from?: string; subject?: string; headers?: Record<string, string> }>) {
+  const domains = [...extractRightsDomains(messages).keys()];
+  const entries: RightsDirectoryEntry[] = [];
+  for (let index = 0; index < domains.length; index += 200) {
+    const response = await lookupDirectory(domains.slice(index, index + 200));
+    entries.push(...response.entries);
+  }
+  return { domains, entries };
+}
+
 export function useRightsScan() {
   const [state, setState] = useState(initialState);
   const abortRef = useRef(false);
@@ -112,12 +122,7 @@ export function useRightsScan() {
         if (!pageToken || messages.length === 0) break;
       }
       const domains = extractRightsDomains(all);
-      const uniqueDomains = [...domains.keys()];
-      const entries: RightsDirectoryEntry[] = [];
-      for (let index = 0; index < uniqueDomains.length; index += 200) {
-        const response = await lookupDirectory(uniqueDomains.slice(index, index + 200));
-        entries.push(...response.entries);
-      }
+      const { entries } = await lookupDirectoryForMessages(all);
       const companies: RightsScanCompany[] = [];
       for (const [domain, evidence] of domains) {
         const directory =

@@ -5,7 +5,7 @@ import { Receipt, Mail } from "lucide-react";
 import { useReceipts, type ReceiptRef } from "@/lib/hooks/use-receipts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CurrencyUtil } from "@/lib/utils/currency";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { rightsStore, type LocalRightsEvent } from "@/lib/rights/store";
 import { ProofVerifierDialog } from "@/components/rights/proof-verifier-dialog";
 
@@ -17,7 +17,7 @@ export function ReceiptLocker({ subscriptionId }: { subscriptionId: string }) {
   const { data, isLoading } = useReceipts(subscriptionId);
   const [proofs, setProofs] = useState<Record<string, LocalRightsEvent | null>>({});
   const [activeProof, setActiveProof] = useState<LocalRightsEvent | null>(null);
-  const receipts = data ?? [];
+  const receipts = useMemo(() => data ?? [], [data]);
 
   useEffect(() => {
     let live = true;
