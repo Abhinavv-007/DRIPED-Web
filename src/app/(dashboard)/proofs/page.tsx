@@ -9,6 +9,7 @@ import { unzipSync } from "fflate";
 import { verifyAuditBundleBytes } from "@/lib/proofs/audit-bundle";
 import { verifyBoardPackBytes } from "@/lib/proofs/board-pack";
 import { assertProofZipLimits } from "@/lib/proofs/zip-limits";
+import { prettyProofReport } from "@/lib/proofs/pretty";
 import {
   emptyVerificationOutput,
   formatFailure,
@@ -149,10 +150,6 @@ function fromRaw(value: unknown): Uint8Array {
   return new TextEncoder().encode(value);
 }
 
-function pretty(value: unknown) {
-  return JSON.stringify(value, null, 2);
-}
-
 function boardPackWitnessCount(bytes: Uint8Array, key: string): number {
   assertProofZipLimits(bytes);
   const receipts = Object.entries(unzipSync(bytes)).filter(([name]) => /^receipts\/[0-9]+\.json$/u.test(name));
@@ -214,7 +211,7 @@ export default function ProofsPage() {
             pinnedWitnessKeys: WITNESS_KEYS.length,
           };
           setSteps(verificationSteps("board_pack", evidence));
-          setReport(pretty(board));
+          setReport(prettyProofReport(board));
         } else {
           const manifest = parseJson(unzipSync(bytes)["manifest.json"]!, "manifest.json") as {
             checkpoint: string;
@@ -235,7 +232,7 @@ export default function ProofsPage() {
             pinnedWitnessKeys: WITNESS_KEYS.length,
           };
           setSteps(verificationSteps("audit_bundle", evidence));
-          setReport(pretty(audit));
+          setReport(prettyProofReport(audit));
         }
       } else if (file.name.toLowerCase().endsWith(".json")) {
         const document = parseJson(bytes, "Receipt JSON");
@@ -259,7 +256,7 @@ export default function ProofsPage() {
             verifiedCosignatures: witnessResult.ok ? witnessResult.cosigners.length : 0,
             pinnedWitnessKeys: WITNESS_KEYS.length,
           }));
-          setReport(pretty(result));
+          setReport(prettyProofReport(result));
         } else {
           let result: ReturnType<typeof verifyReceipt>;
           try {
