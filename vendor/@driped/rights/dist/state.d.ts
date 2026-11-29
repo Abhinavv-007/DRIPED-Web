@@ -21,6 +21,7 @@ export type RightsEvent = {
 } | {
     type: "reply";
     at: number;
+    receivedAt?: number;
 } | {
     type: "no_reply";
     at: number;
@@ -32,6 +33,7 @@ export type RightsEvent = {
     type: "grievance_answered";
     at: number;
     unsatisfactory?: boolean;
+    receivedAt?: number;
 } | {
     type: "grievance_overdue";
     at: number;
