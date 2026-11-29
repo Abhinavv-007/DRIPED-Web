@@ -1,11 +1,7 @@
 /**
  * GET /api/admin/audit
  *
- * Process-level event feed. Driped is currently stateless on the admin
- * read side (Firebase Admin + D1 wiring lands in Phase 2), so the audit
- * feed surfaces boot events and counts of admin calls. lnch.in composes
- * its own audit timeline from its probe history; this is a placeholder
- * that proves the upstream is reachable.
+ * Read the hosted Driped Audit event feed for the authenticated administrator.
  */
 import { recordAdminEvent } from "./_audit.js";
 import { bumpAdmin, jsonResponse, requireAdmin } from "./_lib.js";
@@ -42,7 +38,7 @@ export async function onRequestGet(context) {
         const event = row.event && typeof row.event === "object" ? row.event : row;
         return {
           type: event.action ?? event.type ?? "audit.event",
-          ts: event.ts ?? event.t ?? now,
+          ts: typeof event.ts === "number" ? Math.floor(event.ts / 1000) : event.t ?? now,
           details: event.meta ?? event.details ?? {},
         };
       }),

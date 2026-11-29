@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { recordAdminEvent } from "./_audit.js";
 import { onRequestGet } from "./audit.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -31,7 +32,7 @@ describe("admin Audit endpoint", () => {
       if (init?.method === "POST") return { ok: true, json: async () => ({}) };
       return {
         ok: true,
-        json: async () => ({ events: [{ event: { action: "admin.health.read", ts: 123, meta: { route: "health" } } }] }),
+        json: async () => ({ events: [{ event: { action: "admin.health.read", ts: 123000, meta: { route: "health" } } }] }),
       };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -49,6 +50,23 @@ describe("admin Audit endpoint", () => {
       events: [{ type: "admin.health.read", ts: 123, details: { route: "health" } }],
     });
     expect(fetchMock.mock.calls[0][1].headers.authorization).toBe("Bearer server-only-key");
+  });
+
+  it("records events without a sequence and never propagates or awaits delivery failures", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    const waitUntil = vi.fn();
+    const env = { AUDIT_API_BASE: "https://audit.example.invalid", AUDIT_API_KEY: "key", AUDIT_LOG_ID: "admin-log" };
+    let result;
+    expect(() => {
+      result = recordAdminEvent(env, "admin.test", "admin/test", {}, { waitUntil });
+    }).not.toThrow();
+    expect(result).toBeUndefined();
+    expect(waitUntil).toHaveBeenCalledOnce();
+    const task = waitUntil.mock.calls[0][0];
+    await expect(task).resolves.toBeUndefined();
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(payload.events[0]).not.toHaveProperty("seq");
   });
 
   it("returns a detail-free 502 for an Audit upstream failure", async () => {
