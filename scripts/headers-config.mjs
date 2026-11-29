@@ -1,7 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadEnvConfig, resetEnv } from "@next/env";
+import nextEnv from "@next/env";
+
+const { loadEnvConfig, resetEnv } = nextEnv;
 
 export function loadNextEnvironment(projectDir, dev = process.env.NODE_ENV === "development", forceReload = false) {
   return loadEnvConfig(projectDir, dev, undefined, forceReload).combinedEnv;
