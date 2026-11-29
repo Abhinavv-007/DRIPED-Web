@@ -192,7 +192,7 @@ DRIPED-Web/
 
 Rights requests are prepared as Gmail drafts; Driped never sends mail on your behalf. Sent messages, salts, receipts and DKIM results are kept in the browser's `driped-rights` IndexedDB database. Optional encrypted backups use AES-GCM with PBKDF2-SHA256 (600,000 iterations).
 
-Configure public browser endpoints and the pinned Rights verifier key with `NEXT_PUBLIC_RIGHTS_API`, `NEXT_PUBLIC_PROOF_BASE` (defaults to `https://proof.driped.in`), and `NEXT_PUBLIC_RIGHTS_LOG_KEY`. Cloudflare Pages Functions read `AUDIT_API_BASE`, `AUDIT_API_KEY`, and `AUDIT_LOG_ID` only on the server. `AUDIT_API_KEY` must be an append/read-scoped secret and must never use a `NEXT_PUBLIC_` prefix. Copy the placeholders from `.env.example`; do not commit credentials.
+Configure public browser endpoints and the pinned Rights verifier key with `NEXT_PUBLIC_RIGHTS_API`, `NEXT_PUBLIC_PROOF_BASE` (defaults to `https://proof.driped.in`), and `NEXT_PUBLIC_RIGHTS_LOG_KEY`. Set `NEXT_PUBLIC_PROOF_WITNESS_KEYS` to the three pinned witness public keys used to verify Rights and Audit cosignatures; the verifier keeps cosignatures pending unless at least two of all three keys verify. Cloudflare Pages Functions read `AUDIT_API_BASE`, `AUDIT_API_KEY`, and `AUDIT_LOG_ID` only on the server. `AUDIT_API_KEY` must be an append/read-scoped secret and must never use a `NEXT_PUBLIC_` prefix. Copy the placeholders from `.env.example`; do not commit credentials.
 
 ---
 
