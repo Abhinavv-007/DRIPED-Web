@@ -161,7 +161,7 @@ describe("Rights client helpers", () => {
   });
 
   it("finds a matching sent Gmail message using read-only fetches", async () => {
-    const raw = "From: me@example.invalid\r\nSubject: Re: ACCESS   request — DPDP-ABCD-EFGH (updated)\r\n\r\nSent";
+    const raw = "From: me@example.invalid\r\nSubject: Re: ACCESS   request - DPDP-ABCD-EFGH (updated)\r\n\r\nSent";
     const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "message-1", threadId: "thread-1" }] }) })
