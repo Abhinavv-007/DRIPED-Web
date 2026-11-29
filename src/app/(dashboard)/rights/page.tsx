@@ -33,6 +33,7 @@ import { addRightsPushSubscription } from "@/lib/rights/api";
 import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
 import { processRepliesSequentially } from "@/lib/rights/reply-processing";
 import { availableRightsActions } from "@/lib/rights/available-actions";
+import { replyDkimConfirmation } from "@/lib/rights/reply-confirmation";
 
 const RIGHT_TYPES: Array<{ type: Exclude<RightType, "grievance">; label: string; hint: string }> = [
   { type: "access", label: "Access", hint: "Request a copy of your personal data." },
@@ -282,29 +283,48 @@ export default function RightsPage() {
     }
     setBusy(true);
     try {
-      const replies = await findThreadReplies(sent.threadId ?? "", sent.gmailMessageId);
+      const replies = await findThreadReplies(
+        sent.threadId ?? "",
+        sent.gmailMessageId,
+        user?.email ?? "",
+        local.directory?.domains ?? [],
+      );
       if (!replies.length) {
-        setMessage("No reply found in the sent-message thread yet.");
+        setMessage("No company reply found in the sent-message thread yet.");
+        return;
+      }
+      const confirmedReplies: Array<{
+        reply: (typeof replies)[number];
+        dkimResult: Awaited<ReturnType<typeof verifyReplyDkim>>;
+      }> = [];
+      for (const reply of replies) {
+        const dkimResult = await verifyReplyDkim(reply.raw);
+        const prompt = replyDkimConfirmation(dkimResult, reply.sender);
+        setMessage(prompt);
+        if (window.confirm(prompt)) confirmedReplies.push({ reply, dkimResult });
+      }
+      if (!confirmedReplies.length) {
+        setMessage("No replies were recorded because none were confirmed.");
         return;
       }
       const result = await processRepliesSequentially(
-        replies,
+        confirmedReplies,
         () =>
           local.state.status === "sent" ||
           local.state.status === "no_reply" ||
           local.state.status === "grievance_sent" ||
           local.state.status === "grievance_overdue",
-        async (reply) => {
+        async ({ reply, dkimResult }) => {
           const salt = crypto.getRandomValues(new Uint8Array(32));
           return {
-            dkimResult: await verifyReplyDkim(reply.raw),
+            dkimResult,
             salt,
             commitment: messageCommitment(reply.raw, salt),
             at: reply.internalDate ? Math.floor(Number(reply.internalDate) / 1000) : unixNow(),
             emailHash: await sha256(reply.raw),
           };
         },
-        async (reply, prepared) => {
+        async ({ reply }, prepared) => {
           const unsatisfactory = grievanceAnswer
             ? !window.confirm("Was the grievance response satisfactory? Choose OK for yes, Cancel for no.")
             : undefined;
@@ -329,7 +349,7 @@ export default function RightsPage() {
           });
           local.state = result.state;
         },
-        async (reply, prepared) => {
+        async ({ reply }, prepared) => {
           local.events.push({
             id: reply.id,
             event: grievanceAnswer ? "grievance_answer_supplement" : "reply_supplement",

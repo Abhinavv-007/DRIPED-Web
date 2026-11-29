@@ -127,6 +127,25 @@ describe("Rights client helpers", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("excludes outgoing, own-address, and non-company thread messages", async () => {
+    const encode = (value: string) => btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const messages = [
+      { id: "original", threadId: "thread-1", raw: encode("From: me@example.invalid\r\nSubject: Original\r\n\r\nSent") },
+      { id: "outgoing-labelled", threadId: "thread-1", labelIds: ["SENT"], raw: encode("From: me@example.invalid\r\n\r\nFollow-up") },
+      { id: "outgoing-own", threadId: "thread-1", raw: encode("From: me@example.invalid\r\n\r\nFollow-up") },
+      { id: "unrelated", threadId: "thread-1", raw: encode("From: person@other.invalid\r\n\r\nNot company") },
+      { id: "company", threadId: "thread-1", raw: encode("From: Privacy Team <privacy@mail.example.com>\r\n\r\nCompany reply") },
+    ];
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ messages }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const replies = await findThreadReplies("thread-1", "original", "me@example.invalid", ["example.com"]);
+    expect(replies.map((reply) => reply.id)).toEqual(["company"]);
+    expect(replies[0].sender).toBe("privacy@mail.example.com");
+  });
+
   it("does not match the original request as sent grievance evidence", async () => {
     const raw = "From: me@example.invalid\r\nSubject: Access request DPDP-ABCD-EFGH\r\n\r\nOriginal";
     const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

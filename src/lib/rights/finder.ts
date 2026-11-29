@@ -9,6 +9,7 @@ export interface FoundMessage {
   threadId: string;
   raw: Uint8Array;
   internalDate?: string;
+  sender?: string;
 }
 
 export type SentEventKind = "sent" | "grievance_sent";
@@ -64,6 +65,7 @@ export async function findSentMessage(
     `/messages?q=${query}&maxResults=10`,
     access,
   );
+  if (!result.messages?.length) throw new Error("No sent message with this request token was found.");
   const excluded = new Set(previouslyRecordedIds);
   for (const candidate of result.messages) {
     if (excluded.has(candidate.id)) continue;
@@ -83,15 +85,22 @@ export async function findSentMessage(
   throw new Error(`No sent ${label} message with the expected subject was found.`);
 }
 
-export async function findThreadReplies(threadId: string, sentMessageId: string) {
+export async function findThreadReplies(
+  threadId: string,
+  sentMessageId: string,
+  userEmail: string,
+  companyDomains: readonly string[],
+) {
   const access = await accessToken();
-  const thread = await gmail<{ messages?: Array<{ id: string; threadId: string; raw?: string; internalDate?: string }> }>(
+  const thread = await gmail<{ messages?: Array<{ id: string; threadId: string; raw?: string; internalDate?: string; labelIds?: string[] }> }>(
     `/threads/${encodeURIComponent(threadId)}?format=full`,
     access,
   );
+  const ownAddress = userEmail.trim().toLowerCase();
+  const domains = companyDomains.map((domain) => domain.trim().toLowerCase()).filter(Boolean);
   const replies: FoundMessage[] = [];
   for (const message of thread.messages ?? []) {
-    if (message.id === sentMessageId) continue;
+    if (message.id === sentMessageId || message.labelIds?.includes("SENT")) continue;
     const rawMessage = message.raw
       ? message
       : await gmail<{ id: string; threadId: string; raw: string; internalDate?: string }>(
@@ -99,11 +108,19 @@ export async function findThreadReplies(threadId: string, sentMessageId: string)
           access,
         );
     if (rawMessage.raw) {
+      const raw = decodeBase64Url(rawMessage.raw);
+      const from = rawHeader(raw, "from") ?? "";
+      const address = (from.match(/<([^<>]+)>/u)?.[1] ?? from).trim().toLowerCase();
+      const separator = address.lastIndexOf("@");
+      const senderDomain = separator < 0 ? "" : address.slice(separator + 1);
+      const companySender = domains.some((domain) => senderDomain === domain || senderDomain.endsWith(`.${domain}`));
+      if (!companySender || (ownAddress && address === ownAddress)) continue;
       replies.push({
         id: message.id,
         threadId: message.threadId,
-        raw: decodeBase64Url(rawMessage.raw),
+        raw,
         internalDate: message.internalDate,
+        sender: address,
       });
     }
   }
