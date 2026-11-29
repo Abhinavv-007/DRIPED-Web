@@ -1,0 +1,92 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { unzipSync } from "fflate";
+import { decodeBase64, decodeHex } from "@driped/proof";
+import { messageCommitment, verifyRightsReceipt } from "@driped/rights";
+import rightsVector from "../../../spec/vectors/rights.json";
+import { composeRightsEmail, rightsSentMessageQuery } from "./compose";
+import { findSentMessage } from "./finder";
+import { extractRightsDomains } from "../hooks/use-rights-scan";
+import { exportRightsBackup, importRightsBackup, rightsStore, type LocalRightsRequest } from "./store";
+
+vi.mock("@/lib/firebase", () => ({
+  getGmailAccessToken: vi.fn(async () => "read-only-gmail-token"),
+}));
+
+describe("Rights local records", () => {
+  beforeEach(async () => {
+    await rightsStore.delete("local-test");
+    await rightsStore.delete("backup-test");
+  });
+
+  it("persists locally and restores raw message bytes from an encrypted backup", async () => {
+    const record: LocalRightsRequest = {
+      id: "local-test",
+      token: "DPDP-ABCD-EFGH",
+      company: "Example",
+      type: "access",
+      createdAt: 1,
+      state: {} as LocalRightsRequest["state"],
+      events: [{ event: "sent", at: 2, raw: new Uint8Array([0, 1, 255]), salt: new Uint8Array(32) }],
+    };
+    await rightsStore.put(record);
+    expect((await rightsStore.get(record.id))?.company).toBe("Example");
+    const backup = await exportRightsBackup("twelve characters!");
+    await rightsStore.delete(record.id);
+    expect(await importRightsBackup(backup, "twelve characters!")).toBe(1);
+    const restored = await rightsStore.get(record.id);
+    expect(Array.from(restored?.events[0].raw ?? [])).toEqual([0, 1, 255]);
+    expect(Array.from(restored?.events[0].salt ?? [])).toEqual(new Array(32).fill(0));
+  });
+
+  it("rejects unsupported and unauthenticated backup files", async () => {
+    await expect(exportRightsBackup("short")).rejects.toThrow("at least 12");
+    const backup = await exportRightsBackup("twelve characters!");
+    await expect(importRightsBackup(backup, "another wrong passphrase")).rejects.toThrow();
+  });
+});
+
+describe("Rights client helpers", () => {
+  it("creates a Gmail compose URL without sending mail", () => {
+    const result = composeRightsEmail({ to: "privacy@example.invalid", subject: "Rights request", body: "Please help" });
+    expect("url" in result).toBe(true);
+    if ("url" in result) {
+      const url = new URL(result.url);
+      expect(url.searchParams.get("to")).toBe("privacy@example.invalid");
+      expect(url.searchParams.get("body")).toBe("Please help");
+    }
+    expect(rightsSentMessageQuery("DPDP-ABCD-EFGH")).toBe('in:sent subject:"DPDP-ABCD-EFGH"');
+  });
+
+  it("finds a matching sent Gmail message using read-only fetches", async () => {
+    const raw = "From: me@example.invalid\r\nSubject: DPDP-ABCD-EFGH\r\n\r\nSent";
+    const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "message-1", threadId: "thread-1" }] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "message-1", threadId: "thread-1", raw: encoded }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const found = await findSentMessage("DPDP-ABCD-EFGH");
+    expect(found.id).toBe("message-1");
+    expect(found.threadId).toBe("thread-1");
+    expect(new TextDecoder().decode(found.raw)).toContain("Sent");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("extracts matched merchant domains from sanitized sender data", () => {
+    const domains = extractRightsDomains([
+      { from: "Netflix <no-reply@netflix.com>", subject: "Verify your email address" },
+      { from: "Netflix <no-reply@netflix.com>", subject: "Welcome" },
+    ]);
+    expect(domains.get("netflix.com")?.count).toBe(2);
+  });
+
+  it("reproduces the copied Rights commitment and verifies its receipt vector", () => {
+    const zip = unzipSync(decodeBase64(rightsVector.packBase64));
+    const raw = zip["messages/01-rights.sent.eml"];
+    const receiptFile = zip["receipts/01.json"];
+    if (!raw || !receiptFile) throw new Error("Rights vector is missing its message or receipt.");
+    const entry = JSON.parse(new TextDecoder().decode(receiptFile)) as { salt: string; receipt: unknown };
+    const salt = decodeHex(entry.salt);
+    expect(messageCommitment(raw, salt)).toBe(rightsVector.messageCommitment);
+    expect(verifyRightsReceipt(raw, salt, entry.receipt as never, rightsVector.logKey).ok).toBe(true);
+  });
+});

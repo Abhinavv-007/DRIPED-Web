@@ -1,0 +1,192 @@
+import type { RightsDirectoryEntry, RightsRequest, RightsState, RightType } from "./types";
+
+const DB_NAME = "driped-rights";
+const DB_VERSION = 1;
+const STORE_NAME = "requests";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+export interface LocalRightsEvent {
+  event: string;
+  at: number;
+  raw?: Uint8Array;
+  salt?: Uint8Array;
+  receipt?: unknown;
+  dkimResult?: unknown;
+  gmailMessageId?: string;
+  threadId?: string;
+  emailHash?: string;
+}
+
+export interface LocalRightsRequest {
+  id: string;
+  token: string;
+  company: string;
+  type: RightType;
+  createdAt: number;
+  state: RightsState;
+  events: LocalRightsEvent[];
+  directory?: RightsDirectoryEntry;
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open(DB_NAME, DB_VERSION);
+    opening.onupgradeneeded = () => {
+      const db = opening.result;
+      db.createObjectStore(STORE_NAME, { keyPath: "id" });
+    };
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+}
+
+async function withStore<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await openDb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, mode);
+      const request = run(transaction.objectStore(STORE_NAME));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export const rightsStore = {
+  get(id: string) {
+    return withStore<LocalRightsRequest | undefined>("readonly", (store) => store.get(id));
+  },
+  list() {
+    return withStore<LocalRightsRequest[]>("readonly", (store) => store.getAll());
+  },
+  put(request: LocalRightsRequest) {
+    return withStore<IDBValidKey>("readwrite", (store) => store.put(request));
+  },
+  async update(id: string, mutate: (value: LocalRightsRequest) => LocalRightsRequest) {
+    const existing = await this.get(id);
+    if (!existing) return;
+    await this.put(mutate(existing));
+  },
+  delete(id: string) {
+    return withStore<undefined>("readwrite", (store) => store.delete(id));
+  },
+  async findForReceipt(emailHash: string, gmailMessageId: string | null) {
+    const all = await this.list();
+    for (const record of all) {
+      for (const event of record.events) {
+        if (
+          (gmailMessageId && event.gmailMessageId === gmailMessageId) ||
+          (emailHash && event.emailHash === emailHash)
+        ) {
+          return { request: record, event };
+        }
+      }
+    }
+    return null;
+  },
+};
+
+export interface RightsBackup {
+  version: 1;
+  kdf: "PBKDF2-SHA256";
+  iterations: 600000;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+}
+
+function toBase64(value: Uint8Array): string {
+  let binary = "";
+  value.forEach((byte) => (binary += String.fromCharCode(byte)));
+  return btoa(binary);
+}
+
+function fromBase64(value: string): Uint8Array {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+async function backupKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(passphrase),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: salt.slice().buffer as ArrayBuffer, iterations: 600_000 },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+export async function exportRightsBackup(passphrase: string): Promise<Blob> {
+  if (passphrase.length < 12) throw new Error("Use a backup passphrase with at least 12 characters.");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await backupKey(passphrase, salt);
+  const records = await rightsStore.list();
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    encoder.encode(JSON.stringify(records, (_name, value: unknown) =>
+      ArrayBuffer.isView(value) && value.constructor.name === "Uint8Array"
+        ? { $bytes: toBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) }
+        : value,
+    )),
+  );
+  const backup: RightsBackup = {
+    version: 1,
+    kdf: "PBKDF2-SHA256",
+    iterations: 600_000,
+    salt: toBase64(salt),
+    iv: toBase64(iv),
+    ciphertext: toBase64(new Uint8Array(ciphertext)),
+  };
+  return new Blob([JSON.stringify(backup)], { type: "application/vnd.driped.rights-backup+json" });
+}
+
+export async function importRightsBackup(file: Blob, passphrase: string): Promise<number> {
+  const backup = JSON.parse(await file.text()) as RightsBackup;
+  if (backup.version !== 1 || backup.kdf !== "PBKDF2-SHA256" || backup.iterations !== 600_000) {
+    throw new Error("Unsupported Rights backup format.");
+  }
+  const key = await backupKey(passphrase, fromBase64(backup.salt));
+  const clear = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64(backup.iv).buffer as ArrayBuffer },
+    key,
+    fromBase64(backup.ciphertext).buffer as ArrayBuffer,
+  );
+  const records = JSON.parse(decoder.decode(clear), (_name, value: unknown) => {
+    if (value && typeof value === "object" && "$bytes" in value) {
+      return fromBase64((value as { $bytes: string }).$bytes);
+    }
+    return value;
+  }) as LocalRightsRequest[];
+  if (!Array.isArray(records) || records.some((record) => !record.id || !record.token || !Array.isArray(record.events))) {
+    throw new Error("Invalid Rights backup contents.");
+  }
+  for (const record of records) await rightsStore.put(record);
+  return records.length;
+}
+
+export function requestFromApi(request: RightsRequest, company: string): LocalRightsRequest {
+  return {
+    id: request.id,
+    token: request.token,
+    company,
+    type: request.type,
+    createdAt: request.createdAt,
+    state: request.state,
+    events: [],
+  };
+}
