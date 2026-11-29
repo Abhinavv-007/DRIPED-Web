@@ -1,4 +1,4 @@
-export type VerificationKind = "receipt" | "board_pack" | "audit_bundle";
+export type VerificationKind = "receipt" | "board_pack" | "audit_bundle" | "format";
 export type StepName = "origin" | "signature" | "inclusion" | "consistency" | "cosignatures";
 export type StepStatus = "pass" | "fail" | "not_applicable" | "pending";
 
@@ -17,6 +17,21 @@ export interface VerificationEvidence {
   error?: string;
 }
 
+export const FORMAT_FAILURE_TITLE = "Not a valid receipt, Board pack or audit bundle";
+
+export function formatFailure(detail: string) {
+  return { title: FORMAT_FAILURE_TITLE, detail };
+}
+
+export function emptyVerificationOutput() {
+  return {
+    steps: {} as Partial<Record<StepName, VerificationStep>>,
+    report: "",
+    error: "",
+    detail: "",
+  };
+}
+
 const STEP_NAMES: StepName[] = ["origin", "signature", "inclusion", "consistency", "cosignatures"];
 
 function failureStep(error: string): StepName {
@@ -31,6 +46,9 @@ export function verificationSteps(
   kind: VerificationKind,
   result: VerificationEvidence,
 ): Record<StepName, VerificationStep> {
+  if (kind === "format") {
+    return Object.fromEntries(STEP_NAMES.map((name) => [name, { status: "pending" }])) as Record<StepName, VerificationStep>;
+  }
   const failed = result.failedStep ?? (result.ok ? undefined : failureStep(result.error ?? ""));
   const steps = {} as Record<StepName, VerificationStep>;
 
@@ -70,6 +88,6 @@ export function verificationSteps(
   return steps;
 }
 
-export function failedVerificationStep(error: string): StepName {
-  return failureStep(error);
+export function failedVerificationStep(error: string, stage?: StepName): StepName {
+  return stage ?? failureStep(error);
 }

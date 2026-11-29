@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { verificationSteps, type VerificationEvidence } from "./steps";
+import {
+  emptyVerificationOutput,
+  formatFailure,
+  verificationSteps,
+  type VerificationEvidence,
+} from "./steps";
 
 const passing: VerificationEvidence = {
   ok: true,
@@ -54,5 +59,40 @@ describe("proof verification step mapping", () => {
 
   it("keeps audit consistency pending when proof presence is unknown", () => {
     expect(verificationSteps("audit_bundle", { ok: false }).consistency.status).toBe("pending");
+  });
+
+  it("clears the previous result when a new verification starts", () => {
+    expect(emptyVerificationOutput()).toEqual({
+      steps: {},
+      report: "",
+      error: "",
+      detail: "",
+    });
+  });
+
+  it("keeps every step pending for an unparseable or unknown file", () => {
+    const steps = verificationSteps("format", {
+      ok: false,
+      failedStep: "signature",
+      error: "Unexpected token in JSON",
+    });
+    expect(Object.values(steps).map((step) => step.status)).toEqual(Array(5).fill("pending"));
+    expect(formatFailure("Unexpected token in JSON")).toEqual({
+      title: "Not a valid receipt, Board pack or audit bundle",
+      detail: "Unexpected token in JSON",
+    });
+  });
+
+  it("prefers an explicit verifier stage over the error fallback", () => {
+    expect(verificationSteps("receipt", {
+      ok: false,
+      failedStep: "inclusion",
+      error: "checkpoint signature failed",
+    }).inclusion.status).toBe("fail");
+    expect(verificationSteps("receipt", {
+      ok: false,
+      failedStep: "inclusion",
+      error: "checkpoint signature failed",
+    }).signature.status).toBe("pending");
   });
 });
