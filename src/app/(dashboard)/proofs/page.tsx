@@ -4,12 +4,22 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, FileCheck2, FileUp, LockKeyhole, XCircle } from "lucide-react";
 import { verifyBoardPack, verifyRightsReceipt } from "@driped/rights";
-import { decodeBase64, decodeHex, verifyReceipt } from "@driped/proof";
+import { decodeBase64, decodeHex, verifyCheckpoint, verifyReceipt } from "@driped/proof";
+import { unzipSync } from "fflate";
 import { verifyAuditBundleBytes } from "@/lib/proofs/audit-bundle";
+import {
+  failedVerificationStep,
+  verificationSteps,
+  type StepName,
+  type VerificationEvidence,
+  type VerificationKind,
+  type VerificationStep,
+} from "@/lib/proofs/steps";
 import { rightsStore, type LocalRightsRequest } from "@/lib/rights/store";
 
-type StepName = "origin" | "signature" | "inclusion" | "consistency" | "cosignatures";
 const STEPS: StepName[] = ["origin", "signature", "inclusion", "consistency", "cosignatures"];
+const PINNED_KEY = process.env.NEXT_PUBLIC_RIGHTS_LOG_KEY ?? "";
+const WITNESS_KEYS = (process.env.NEXT_PUBLIC_AUDIT_WITNESS_KEYS ?? "").split(",").map((value) => value.trim()).filter(Boolean).slice(0, 3);
 
 function fromRaw(value: unknown): Uint8Array {
   if (typeof value !== "string") throw new Error("Receipt file must include raw message bytes.");
@@ -21,12 +31,22 @@ function pretty(value: unknown) {
   return JSON.stringify(value, null, 2);
 }
 
+function boardPackWitnessCount(bytes: Uint8Array, key: string): number {
+  const receipts = Object.entries(unzipSync(bytes)).filter(([name]) => /^receipts\/[0-9]+\.json$/u.test(name));
+  if (!receipts.length) return 0;
+  return Math.min(...receipts.map(([, contents]) => {
+    const record = JSON.parse(new TextDecoder().decode(contents)) as { receipt?: unknown };
+    const verified = verifyReceipt(record.receipt, [key], { cosignerKeys: WITNESS_KEYS });
+    return verified.ok ? verified.cosigners.length : 0;
+  }));
+}
+
 export default function ProofsPage() {
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [key, setKey] = useState(process.env.NEXT_PUBLIC_RIGHTS_LOG_KEY ?? "");
+  const [key, setKey] = useState(PINNED_KEY);
   const [status, setStatus] = useState<"idle" | "checking" | "pass" | "fail">("idle");
-  const [steps, setSteps] = useState<Partial<Record<StepName, boolean>>>({});
+  const [steps, setSteps] = useState<Partial<Record<StepName, VerificationStep>>>({});
   const [report, setReport] = useState("");
   const [records, setRecords] = useState<LocalRightsRequest[]>([]);
   const [error, setError] = useState("");
@@ -39,18 +59,37 @@ export default function ProofsPage() {
     setStatus("checking");
     setError("");
     setSteps({});
+    let kind: VerificationKind = "receipt";
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (file.name.toLowerCase().endsWith(".zip")) {
+        kind = "board_pack";
         if (file.size > 250 * 1024 * 1024) throw new Error("Proof bundle exceeds the 250 MiB limit.");
         const board = verifyBoardPack(bytes, key);
         if (board.ok) {
-          const result = board;
-          setSteps({ origin: true, signature: true, inclusion: true, consistency: true, cosignatures: true });
-          setReport(pretty(result));
+          const evidence: VerificationEvidence = {
+            ok: true,
+            checks: { origin: true, signature: true, inclusion: true },
+            verifiedCosignatures: boardPackWitnessCount(bytes, key),
+            pinnedWitnessKeys: WITNESS_KEYS.length,
+          };
+          setSteps(verificationSteps("board_pack", evidence));
+          setReport(pretty(board));
         } else {
+          kind = "audit_bundle";
           const audit = verifyAuditBundleBytes(bytes, key);
-          setSteps({ origin: true, signature: true, inclusion: true, consistency: true, cosignatures: true });
+          const manifest = JSON.parse(new TextDecoder().decode(unzipSync(bytes)["manifest.json"]!)) as {
+            checkpoint: string;
+            consistency?: { proof?: unknown[] };
+          };
+          const checkpoint = verifyCheckpoint(manifest.checkpoint, [key], WITNESS_KEYS);
+          const evidence: VerificationEvidence = {
+            ok: true, checks: { origin: true, signature: true, inclusion: true, consistency: true },
+            consistencyProofPresent: (manifest.consistency?.proof?.length ?? 0) > 0,
+            verifiedCosignatures: checkpoint.cosigners.length,
+            pinnedWitnessKeys: WITNESS_KEYS.length,
+          };
+          setSteps(verificationSteps("audit_bundle", evidence));
           setReport(pretty(audit));
         }
       } else {
@@ -60,20 +99,29 @@ export default function ProofsPage() {
           const salt = typeof document.salt === "string" ? decodeHex(document.salt.replace(/^hex:/, "")) : new Uint8Array(document.salt as number[]);
           const result = verifyRightsReceipt(raw, salt, document.receipt as never, key);
           if (!result.ok) throw new Error(result.reason);
-          setSteps({ origin: true, signature: true, inclusion: true, consistency: true, cosignatures: true });
+          const witnessResult = verifyReceipt(document.receipt, [key], { cosignerKeys: WITNESS_KEYS });
+          setSteps(verificationSteps("receipt", {
+            ok: true, checks: { origin: true, signature: true, inclusion: true },
+            verifiedCosignatures: witnessResult.ok ? witnessResult.cosigners.length : 0,
+            pinnedWitnessKeys: WITNESS_KEYS.length,
+          }));
           setReport(pretty(result));
         } else {
-          const result = verifyReceipt(document, [key], { expectedOrigin: "proof.driped.in/rights" });
+          const result = verifyReceipt(document, [key], { expectedOrigin: "proof.driped.in/rights", cosignerKeys: WITNESS_KEYS });
           if (!result.ok) throw new Error(result.reason);
-          setSteps({ origin: true, signature: true, inclusion: true, consistency: true, cosignatures: result.cosigners.length > 0 });
+          setSteps(verificationSteps("receipt", {
+            ok: true, checks: { origin: true, signature: true, inclusion: true },
+            verifiedCosignatures: result.cosigners.length, pinnedWitnessKeys: WITNESS_KEYS.length,
+          }));
           setReport(pretty(result));
         }
       }
       setStatus("pass");
     } catch (cause) {
       setStatus("fail");
-      setError(cause instanceof Error ? cause.message : "The proof could not be verified.");
-      setSteps({ origin: false, signature: false, inclusion: false, consistency: false, cosignatures: false });
+      const message = cause instanceof Error ? cause.message : "The proof could not be verified.";
+      setError(message);
+      setSteps(verificationSteps(kind, { ok: false, failedStep: failedVerificationStep(message), error: message }));
     }
   };
 
@@ -96,6 +144,10 @@ export default function ProofsPage() {
           <label className="block text-sm font-bold">Verifier key
             <input value={key} onChange={(event) => setKey(event.target.value.trim())} className="mt-2 w-full rounded-lg border-2 border-foreground/40 bg-background p-3 font-mono text-xs" placeholder="Enter the pinned log verifier key" />
           </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            {key === PINNED_KEY ? <span className="font-bold text-emerald-700">Pinned Driped Rights key</span> : <span role="status" className="font-bold text-amber-700">Custom key: this only proves the file was signed by this key</span>}
+            <button type="button" className="font-bold underline disabled:opacity-50" disabled={key === PINNED_KEY} onClick={() => setKey(PINNED_KEY)}>Reset to pinned</button>
+          </div>
           <input ref={inputRef} type="file" accept=".json,.zip,application/json,application/zip" className="sr-only" onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) void verifyFile(file);
@@ -120,11 +172,12 @@ export default function ProofsPage() {
                 transition={{ delay: reduceMotion ? 0 : index * 0.08 }}
                 className="flex items-center gap-3 rounded-lg border border-foreground/15 px-3 py-2 text-sm"
               >
-                <span className={`grid size-6 place-items-center rounded-full border ${steps[step] === true ? "border-emerald-600 bg-emerald-500/15 text-emerald-700" : steps[step] === false ? "border-destructive bg-destructive/10 text-destructive" : "border-foreground/30 text-muted-foreground"}`}>
-                  {steps[step] === true ? <CheckCircle2 className="size-4" /> : steps[step] === false ? <XCircle className="size-4" /> : index + 1}
+                <span className={`grid size-6 place-items-center rounded-full border ${steps[step]?.status === "pass" ? "border-emerald-600 bg-emerald-500/15 text-emerald-700" : steps[step]?.status === "fail" ? "border-destructive bg-destructive/10 text-destructive" : steps[step]?.status === "not_applicable" ? "border-foreground/25 bg-muted text-muted-foreground" : "border-amber-600 bg-amber-500/10 text-amber-700"}`}>
+                  {steps[step]?.status === "pass" ? <CheckCircle2 className="size-4" /> : steps[step]?.status === "fail" ? <XCircle className="size-4" /> : steps[step]?.status === "not_applicable" ? "—" : index + 1}
                 </span>
                 <span className="font-semibold capitalize">{step}</span>
-                <span className="ml-auto text-xs text-muted-foreground">{steps[step] === true ? "Pass" : steps[step] === false ? "Fail" : "Waiting"}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{steps[step]?.status === "pass" ? "Pass" : steps[step]?.status === "fail" ? "Fail" : steps[step]?.status === "not_applicable" ? "N/A" : steps[step]?.status === "pending" ? "Pending" : "Waiting"}</span>
+                {steps[step]?.message && <span className="basis-full text-xs text-destructive">{steps[step].message}</span>}
               </motion.li>
             ))}
           </ol>
