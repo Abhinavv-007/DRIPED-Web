@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { generateHeaders, loadNextEnvFile, loadNextEnvironment, resolveApiOrigins } from "./headers-config.mjs";
 
 const root = process.cwd();
-const environment = loadNextEnvironment(root);
+process.env.NODE_ENV ??= "production";
+const environment = loadNextEnvironment(root, false);
 const example = loadNextEnvFile(resolve(root, ".env.example"));
 const domain = environment.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
   example.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||

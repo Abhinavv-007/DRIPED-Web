@@ -5,7 +5,7 @@ import nextEnv from "@next/env";
 import { describe, expect, it } from "vitest";
 import { generateHeaders, loadNextEnvironment, resolveApiOrigins } from "./headers-config.mjs";
 
-const { resetEnv } = nextEnv;
+const { resetEnv, updateInitialEnv } = nextEnv;
 
 describe("generated CSP API origins", () => {
   it("adds the three configured API origins and renders the build-time template", () => {
@@ -54,6 +54,27 @@ describe("generated CSP API origins", () => {
       resetEnv();
       if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = originalNodeEnv;
+      rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  it("expands NODE_ENV in a production-loaded URL", () => {
+    const projectDir = mkdtempSync(join(tmpdir(), "driped-env-expansion-"));
+    const key = "DRIPED_NEXT_ENV_URL_TEST";
+    const originalEnvironment = { ...process.env };
+    try {
+      updateInitialEnv({ ...originalEnvironment, NODE_ENV: "production" });
+      process.env.NODE_ENV = "production";
+      writeFileSync(join(projectDir, ".env.local"), `${key}=https://api.$NODE_ENV.example\n`);
+      const environment = loadNextEnvironment(projectDir, false, true);
+      expect(environment[key]).toBe("https://api.production.example");
+    } finally {
+      updateInitialEnv(originalEnvironment);
+      resetEnv();
+      for (const envKey of Object.keys(process.env)) {
+        if (!Object.hasOwn(originalEnvironment, envKey)) delete process.env[envKey];
+      }
+      Object.assign(process.env, originalEnvironment);
       rmSync(projectDir, { recursive: true, force: true });
     }
   });
