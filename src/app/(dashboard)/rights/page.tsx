@@ -32,6 +32,7 @@ import { usePush } from "@/lib/hooks/use-push";
 import { addRightsPushSubscription } from "@/lib/rights/api";
 import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
 import { processRepliesSequentially } from "@/lib/rights/reply-processing";
+import { replyTimestamp } from "@/lib/rights/reply-timestamp";
 import { availableRightsActions } from "@/lib/rights/available-actions";
 import { replyDkimConfirmation } from "@/lib/rights/reply-confirmation";
 
@@ -319,11 +320,12 @@ export default function RightsPage() {
           local.state.status === "grievance_overdue",
         async ({ reply, dkimResult }) => {
           const salt = crypto.getRandomValues(new Uint8Array(32));
+          const timestamp = replyTimestamp(reply.internalDate, request.state.lastEventAt, unixNow());
           return {
             dkimResult,
             salt,
             commitment: messageCommitment(reply.raw, salt),
-            at: reply.internalDate ? Math.floor(Number(reply.internalDate) / 1000) : unixNow(),
+            ...timestamp,
             emailHash: await sha256(reply.raw),
           };
         },
@@ -340,6 +342,7 @@ export default function RightsPage() {
             id: reply.id,
             event: eventKind,
             at: prepared.at,
+            ...(prepared.gmailDate === undefined ? {} : { gmailDate: prepared.gmailDate }),
             raw: reply.raw,
             salt: prepared.salt,
             commitment: prepared.commitment,
@@ -357,6 +360,7 @@ export default function RightsPage() {
             id: reply.id,
             event: grievanceAnswer ? "grievance_answer_supplement" : "reply_supplement",
             at: prepared.at,
+            ...(prepared.gmailDate === undefined ? {} : { gmailDate: prepared.gmailDate }),
             raw: reply.raw,
             salt: prepared.salt,
             commitment: prepared.commitment,
@@ -701,6 +705,7 @@ export default function RightsPage() {
                       <span className="absolute -left-[1.36rem] size-2 rounded-full border border-foreground bg-[color:var(--neo-gold)]" />
                       <span className="font-bold capitalize">{event.event.replaceAll("_", " ")}</span>
                       <span className="text-xs text-muted-foreground">{new Date(event.at * 1000).toLocaleString()}</span>
+                      {saved?.gmailDate !== undefined && <span className="text-xs text-muted-foreground">Gmail date: {new Date(saved.gmailDate * 1000).toLocaleString()}</span>}
                       {Boolean(event.receipt) && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">Receipt</span>}
                       <button className="ml-auto text-xs font-bold underline" disabled={!saved?.raw || !saved.salt || !saved.receipt} onClick={() => saved && void verifyStoredEvent(request, saved)}>
                         {verified[key] === true ? "Verified" : verified[key] === false ? "Failed" : "Verify"}

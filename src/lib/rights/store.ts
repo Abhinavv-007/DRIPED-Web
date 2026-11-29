@@ -20,6 +20,7 @@ export interface LocalRightsEvent {
   receipt?: unknown;
   dkimResult?: unknown;
   unsatisfactory?: boolean;
+  gmailDate?: number;
   gmailMessageId?: string;
   threadId?: string;
   emailHash?: string;
