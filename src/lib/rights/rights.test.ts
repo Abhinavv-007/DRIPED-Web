@@ -14,7 +14,10 @@ vi.mock("@/lib/firebase", () => ({
   getGmailAccessToken: vi.fn(async () => "read-only-gmail-token"),
 }));
 
-vi.mock("./api", () => ({ lookupDirectory: vi.fn(async () => ({ entries: [] })) }));
+vi.mock("./api", () => ({
+  lookupDirectory: vi.fn(async () => ({ entries: [] })),
+  getDirectoryEntry: vi.fn(async () => null),
+}));
 
 const TEST_UID = "rights-test-user";
 
@@ -188,6 +191,24 @@ describe("Rights client helpers", () => {
     const replies = await findThreadReplies("thread-1", "original", "me@example.invalid", ["example.com"]);
     expect(replies.map((reply) => reply.id)).toEqual(["company"]);
     expect(replies[0].sender).toBe("privacy@mail.example.com");
+    expect(replies[0].domainVerified).toBe(true);
+  });
+
+  it("returns non-self non-SENT replies with unverified domains when the directory is unavailable", async () => {
+    const encode = (value: string) => btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const messages = [
+      { id: "original", threadId: "thread-1", raw: encode("From: me@example.invalid\r\n\r\nSent") },
+      { id: "outgoing", threadId: "thread-1", labelIds: ["SENT"], raw: encode("From: me@example.invalid\r\n\r\nFollow-up") },
+      { id: "own", threadId: "thread-1", raw: encode("From: me@example.invalid\r\n\r\nSelf reply") },
+      { id: "external", threadId: "thread-1", raw: encode("From: Privacy <privacy@unknown.example>\r\n\r\nReply") },
+    ];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ messages }),
+    }));
+    const replies = await findThreadReplies("thread-1", "original", "me@example.invalid", []);
+    expect(replies.map((reply) => reply.id)).toEqual(["external"]);
+    expect(replies[0].domainVerified).toBe(false);
   });
 
   it("does not match the original request as sent grievance evidence", async () => {

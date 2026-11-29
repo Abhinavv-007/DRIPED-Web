@@ -10,6 +10,7 @@ export interface FoundMessage {
   raw: Uint8Array;
   internalDate?: string;
   sender?: string;
+  domainVerified?: boolean;
 }
 
 export type SentEventKind = "sent" | "grievance_sent";
@@ -98,6 +99,7 @@ export async function findThreadReplies(
   );
   const ownAddress = userEmail.trim().toLowerCase();
   const domains = companyDomains.map((domain) => domain.trim().toLowerCase()).filter(Boolean);
+  const hasDirectoryDomains = domains.length > 0;
   const replies: FoundMessage[] = [];
   for (const message of thread.messages ?? []) {
     if (message.id === sentMessageId || message.labelIds?.includes("SENT")) continue;
@@ -114,13 +116,14 @@ export async function findThreadReplies(
       const separator = address.lastIndexOf("@");
       const senderDomain = separator < 0 ? "" : address.slice(separator + 1);
       const companySender = domains.some((domain) => senderDomain === domain || senderDomain.endsWith(`.${domain}`));
-      if (!companySender || (ownAddress && address === ownAddress)) continue;
+      if ((hasDirectoryDomains && !companySender) || (ownAddress && address === ownAddress)) continue;
       replies.push({
         id: message.id,
         threadId: message.threadId,
         raw,
         internalDate: message.internalDate,
         sender: address,
+        domainVerified: hasDirectoryDomains && companySender,
       });
     }
   }

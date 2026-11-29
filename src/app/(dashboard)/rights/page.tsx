@@ -21,7 +21,7 @@ import {
   verifyRightsReceipt,
   type RightType,
 } from "@driped/rights";
-import { addRightsEvent, createRightsRequest, deleteRightsRequest, getRightsLogKey, listRightsRequests } from "@/lib/rights/api";
+import { addRightsEvent, createRightsRequest, deleteRightsRequest, getDirectoryEntry, getRightsLogKey, listRightsRequests } from "@/lib/rights/api";
 import { composeRightsEmail } from "@/lib/rights/compose";
 import { findSentMessage, findThreadReplies, verifyReplyDkim } from "@/lib/rights/finder";
 import { exportRightsBackup, importRightsBackup, rightsStore, type LocalRightsEvent, type LocalRightsRequest } from "@/lib/rights/store";
@@ -34,6 +34,7 @@ import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/templat
 import { processRepliesSequentially } from "@/lib/rights/reply-processing";
 import { replyTimestamp } from "@/lib/rights/reply-timestamp";
 import { rightsStateForReplyHandling } from "@/lib/rights/local-state";
+import { resolveRightsDirectoryEntry } from "@/lib/rights/directory-entry";
 import { availableRightsActions } from "@/lib/rights/available-actions";
 import { replyDkimConfirmation } from "@/lib/rights/reply-confirmation";
 
@@ -141,6 +142,9 @@ export default function RightsPage() {
         ...(directory ? { directory } : {}),
       };
       await rightsStore.put(uid, local);
+    } else if (directory && !local.directory) {
+      local.directory = directory;
+      await rightsStore.put(uid, local);
     }
     return local;
   };
@@ -242,6 +246,12 @@ export default function RightsPage() {
     setMessage("");
     try {
       const knownLocal = localFor(request.id);
+      const directory = await resolveRightsDirectoryEntry(
+        request.companyId,
+        knownLocal?.directory,
+        scan.companies,
+        (id) => getDirectoryEntry(id).catch(() => null),
+      );
       const found = await findSentMessage(
         request.token,
         "sent",
@@ -252,7 +262,11 @@ export default function RightsPage() {
       const commitment = messageCommitment(found.raw, salt);
       const at = found.internalDate ? Math.floor(Number(found.internalDate) / 1000) : unixNow();
       const result = await addRightsEvent(request.id, "sent", at, { c: commitment });
-      const local = await ensureLocalRecord(request, localFor(request.id)?.company ?? selectedCompany?.company ?? request.companyId);
+      const local = await ensureLocalRecord(
+        request,
+        knownLocal?.company ?? selectedCompany?.company ?? request.companyId,
+        directory ?? undefined,
+      );
       const event: LocalRightsEvent = {
         event: "sent",
         at,
@@ -279,6 +293,16 @@ export default function RightsPage() {
 
   const checkReplies = async (request: RightsRequest) => {
     const local = localFor(request.id);
+    const directory = local ? await resolveRightsDirectoryEntry(
+      request.companyId,
+      local.directory,
+      scan.companies,
+      (id) => getDirectoryEntry(id).catch(() => null),
+    ) : null;
+    if (local && directory && !local.directory) {
+      local.directory = directory;
+      await rightsStore.put(currentUid(), local);
+    }
     const initialState = local ? rightsStateForReplyHandling(request.state, local) : request.state;
     let replyState = initialState;
     const grievanceAnswer = initialState.status === "grievance_sent" || initialState.status === "grievance_overdue";
@@ -295,7 +319,7 @@ export default function RightsPage() {
         sent.threadId ?? "",
         sent.gmailMessageId,
         user?.email ?? "",
-        local.directory?.domains ?? [],
+        directory?.status === "verified" ? directory.domains : [],
       );
       if (!replies.length) {
         setMessage("No company reply found in the sent-message thread yet.");
@@ -307,7 +331,7 @@ export default function RightsPage() {
       }> = [];
       for (const reply of replies) {
         const dkimResult = await verifyReplyDkim(reply.raw);
-        const prompt = replyDkimConfirmation(dkimResult, reply.sender);
+        const prompt = replyDkimConfirmation(dkimResult, reply.sender, reply.domainVerified !== false);
         setMessage(prompt);
         if (window.confirm(prompt)) confirmedReplies.push({ reply, dkimResult });
       }

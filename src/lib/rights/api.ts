@@ -55,6 +55,11 @@ export async function lookupDirectory(domains: string[]) {
   });
 }
 
+export async function getDirectoryEntry(id: string) {
+  const { entries } = await request<{ entries: RightsDirectoryEntry[] }>("/v1/directory/export");
+  return entries.find((entry) => entry.id === id) ?? null;
+}
+
 export async function listRightsRequests() {
   return request<{ requests: RightsRequest[] }>("/v1/requests");
 }
