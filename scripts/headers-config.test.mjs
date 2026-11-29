@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resetEnv } from "@next/env";
+import nextEnv from "@next/env";
 import { describe, expect, it } from "vitest";
 import { generateHeaders, loadNextEnvironment, resolveApiOrigins } from "./headers-config.mjs";
+
+const { resetEnv } = nextEnv;
 
 describe("generated CSP API origins", () => {
   it("adds the three configured API origins and renders the build-time template", () => {
@@ -42,12 +44,16 @@ describe("generated CSP API origins", () => {
   it("loads quoted .env.local values with trailing comments using Next's parser", () => {
     const projectDir = mkdtempSync(join(tmpdir(), "driped-env-test-"));
     const key = "DRIPED_NEXT_ENV_PARSER_TEST";
+    const originalNodeEnv = process.env.NODE_ENV;
     try {
+      process.env.NODE_ENV = "development";
       writeFileSync(join(projectDir, ".env.local"), `${key}="quoted value" # trailing comment\n`);
-      const environment = loadNextEnvironment(projectDir, false, true);
+      const environment = loadNextEnvironment(projectDir, true, true);
       expect(environment[key]).toBe("quoted value");
     } finally {
       resetEnv();
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
       rmSync(projectDir, { recursive: true, force: true });
     }
   });
