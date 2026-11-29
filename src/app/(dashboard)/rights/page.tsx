@@ -256,7 +256,6 @@ export default function RightsPage() {
         request.token,
         "sent",
         rightsTemplateSubject(request.type, request.token),
-        user?.email ?? "",
         knownLocal?.events.flatMap((event) => event.gmailMessageId ? [event.gmailMessageId] : []) ?? [],
       );
       const salt = crypto.getRandomValues(new Uint8Array(32));
@@ -421,7 +420,6 @@ export default function RightsPage() {
         request.token,
         "grievance_sent",
         rightsTemplateSubject("grievance", request.token),
-        user?.email ?? "",
         local.events.flatMap((event) => event.gmailMessageId ? [event.gmailMessageId] : []),
       );
       const salt = crypto.getRandomValues(new Uint8Array(32));

@@ -62,7 +62,6 @@ export async function findSentMessage(
   token: string,
   expectedKind: SentEventKind,
   expectedSubject: string,
-  userEmail: string,
   previouslyRecordedIds: readonly string[] = [],
 ): Promise<FoundMessage> {
   const access = await accessToken();
@@ -76,7 +75,6 @@ export async function findSentMessage(
   const normalizedToken = normalizedSubject(token);
   const normalizedExpected = normalizedSubject(expectedSubject);
   const expectedTitle = normalizedExpected.replace(normalizedToken, "").trim();
-  const ownAddress = userEmail.trim().toLowerCase();
   const matches: FoundMessage[] = [];
   for (const candidate of result.messages) {
     if (excluded.has(candidate.id)) continue;
@@ -92,14 +90,10 @@ export async function findSentMessage(
     );
     const raw = decodeBase64Url(message.raw);
     const subject = normalizedSubject(rawHeader(raw, "subject") ?? "");
-    const from = rawHeader(raw, "from") ?? "";
-    const sender = (from.match(/<([^<>]+)>/u)?.[1] ?? from).trim().toLowerCase();
     const originalRequestGrievance = expectedKind === "sent" && subject.includes("grievance request");
     const forwardedOrReply = /^(?:fwd?|re)\s*:/u.test(subject);
     if (
       message.labelIds?.includes("SENT") &&
-      ownAddress.length > 0 &&
-      sender === ownAddress &&
       subject.includes(normalizedToken) &&
       expectedTitle.length > 0 &&
       subject.includes(expectedTitle) &&

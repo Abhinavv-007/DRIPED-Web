@@ -167,7 +167,7 @@ describe("Rights client helpers", () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "message-1", threadId: "thread-1" }] }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "message-1", threadId: "thread-1", raw: encoded, internalDate: "1000", labelIds: ["SENT"] }) });
     vi.stubGlobal("fetch", fetchMock);
-    const found = await findSentMessage("DPDP-ABCD-EFGH", "sent", "Access request DPDP-ABCD-EFGH", "me@example.invalid");
+    const found = await findSentMessage("DPDP-ABCD-EFGH", "sent", "Access request DPDP-ABCD-EFGH");
     expect(found.id).toBe("message-1");
     expect(found.threadId).toBe("thread-1");
     expect(new TextDecoder().decode(found.raw)).toContain("Sent");
@@ -195,7 +195,6 @@ describe("Rights client helpers", () => {
       "DPDP-ABCD-EFGH",
       "sent",
       "Access request DPDP-ABCD-EFGH",
-      "me@example.invalid",
     );
 
     expect(found.id).toBe("original");
@@ -212,7 +211,6 @@ describe("Rights client helpers", () => {
       "DPDP-ABCD-EFGH",
       "sent",
       "Access request DPDP-ABCD-EFGH",
-      "me@example.invalid",
       ["message-1"],
     )).rejects.toThrow("No sent request message");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -236,6 +234,49 @@ describe("Rights client helpers", () => {
     expect(replies.map((reply) => reply.id)).toEqual(["company"]);
     expect(replies[0].sender).toBe("privacy@mail.example.com");
     expect(replies[0].domainVerified).toBe(true);
+  });
+
+  it("accepts a SENT-labelled original sent from a Gmail alias", async () => {
+    const raw = "From: Rights Alias <rights-alias@example.invalid>\r\nSubject: Access request DPDP-ABCD-EFGH\r\n\r\nSent";
+    const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "alias-original", threadId: "thread-1" }] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        id: "alias-original",
+        threadId: "thread-1",
+        raw: encoded,
+        internalDate: "1000",
+        labelIds: ["SENT"],
+      }) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const found = await findSentMessage(
+      "DPDP-ABCD-EFGH",
+      "sent",
+      "Access request DPDP-ABCD-EFGH",
+    );
+
+    expect(found.id).toBe("alias-original");
+  });
+
+  it("excludes alias-sent follow-ups by their SENT label", async () => {
+    const encode = (value: string) => btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const messages = [
+      {
+        id: "alias-follow-up",
+        threadId: "thread-1",
+        labelIds: ["SENT"],
+        raw: encode("From: Rights Alias <rights-alias@example.invalid>\r\n\r\nFollow-up"),
+      },
+    ];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ messages }),
+    }));
+
+    const replies = await findThreadReplies("thread-1", "original", "me@example.invalid", ["example.invalid"]);
+
+    expect(replies).toEqual([]);
   });
 
   it("returns non-self non-SENT replies with unverified domains when the directory is unavailable", async () => {
@@ -266,7 +307,6 @@ describe("Rights client helpers", () => {
       "DPDP-ABCD-EFGH",
       "grievance_sent",
       "Grievance request DPDP-ABCD-EFGH",
-      "me@example.invalid",
     )).rejects.toThrow("No sent grievance message");
   });
 
@@ -281,7 +321,6 @@ describe("Rights client helpers", () => {
       "DPDP-ABCD-EFGH",
       "sent",
       "Access request DPDP-ABCD-EFGH",
-      "me@example.invalid",
     )).rejects.toThrow("No sent request message");
   });
 
