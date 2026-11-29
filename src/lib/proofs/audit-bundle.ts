@@ -15,6 +15,7 @@ import {
   verifyConsistency
 } from "@driped/proof";
 import { unzipSync } from "fflate";
+import { assertProofZipLimits } from "./zip-limits";
 
 export const MAX_AUDIT_BUNDLE_BYTES = 250 * 1024 * 1024;
 const MAX_AUDIT_FILES = 200_000;
@@ -114,6 +115,7 @@ export function verifyAuditBundleBytes(
   erasedEventCount: number;
   checkpointSize: number;
 } {
+  assertProofZipLimits(data);
   if (data.length > MAX_AUDIT_BUNDLE_BYTES) throw new Error("Audit bundle exceeds the size limit");
   safeZip(data);
   const files = unzipSync(data);

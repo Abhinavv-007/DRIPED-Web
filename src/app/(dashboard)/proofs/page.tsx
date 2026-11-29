@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, FileCheck2, FileUp, LockKeyhole, XCircle } from "lucide-react";
-import { verifyBoardPack, verifyRightsReceipt } from "@driped/rights";
+import { verifyRightsReceipt } from "@driped/rights";
 import { decodeBase64, decodeHex, verifyCheckpoint, verifyReceipt } from "@driped/proof";
 import { unzipSync } from "fflate";
 import { verifyAuditBundleBytes } from "@/lib/proofs/audit-bundle";
+import { verifyBoardPackBytes } from "@/lib/proofs/board-pack";
+import { assertProofZipLimits } from "@/lib/proofs/zip-limits";
 import {
   emptyVerificationOutput,
   formatFailure,
@@ -100,6 +102,7 @@ function decodeReceiptSalt(value: unknown): Uint8Array {
 }
 
 function detectZipKind(bytes: Uint8Array): "board_pack" | "audit_bundle" {
+  assertProofZipLimits(bytes);
   let files: Record<string, Uint8Array>;
   try {
     files = unzipSync(bytes);
@@ -151,6 +154,7 @@ function pretty(value: unknown) {
 }
 
 function boardPackWitnessCount(bytes: Uint8Array, key: string): number {
+  assertProofZipLimits(bytes);
   const receipts = Object.entries(unzipSync(bytes)).filter(([name]) => /^receipts\/[0-9]+\.json$/u.test(name));
   if (!receipts.length) return 0;
   return Math.min(...receipts.map(([, contents]) => {
@@ -198,7 +202,7 @@ export default function ProofsPage() {
         if (kind === "board_pack") {
           let board;
           try {
-            board = verifyBoardPack(bytes, key);
+            board = verifyBoardPackBytes(bytes, key);
           } catch (cause) {
             throw new ProofVerifierError(messageOf(cause), verifierStage(cause));
           }
