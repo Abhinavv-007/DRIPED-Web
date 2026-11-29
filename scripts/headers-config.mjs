@@ -1,17 +1,28 @@
-export function parseEnvFile(text) {
-  const values = {};
-  for (const line of text.split(/\r?\n/u)) {
-    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$/u);
-    if (!match) continue;
-    let value = match[2].trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    values[match[1]] = value;
-  }
-  return values;
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadEnvConfig, resetEnv } from "@next/env";
+
+export function loadNextEnvironment(projectDir, dev = process.env.NODE_ENV === "development", forceReload = false) {
+  return loadEnvConfig(projectDir, dev, undefined, forceReload).combinedEnv;
 }
 
+export function loadNextEnvFile(filePath, dev = false) {
+  const projectDir = mkdtempSync(join(tmpdir(), "driped-env-file-"));
+  const environment = { ...process.env };
+  try {
+    writeFileSync(join(projectDir, ".env.local"), readFileSync(filePath, "utf8"));
+    const { loadedEnvFiles } = loadEnvConfig(projectDir, dev, undefined, true);
+    return loadedEnvFiles[0]?.env ?? {};
+  } finally {
+    resetEnv();
+    for (const key of Object.keys(process.env)) {
+      if (!Object.hasOwn(environment, key)) delete process.env[key];
+    }
+    Object.assign(process.env, environment);
+    rmSync(projectDir, { recursive: true, force: true });
+  }
+}
 export function resolveApiOrigins({ environment = {}, local = {}, example = {}, nodeEnv = "production" } = {}) {
   const value = (name, fallback) => environment[name] || local[name] || example[name] || fallback;
   const configured = [

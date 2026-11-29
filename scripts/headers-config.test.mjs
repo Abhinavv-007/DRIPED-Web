@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { resetEnv } from "@next/env";
 import { describe, expect, it } from "vitest";
-import { generateHeaders, parseEnvFile, resolveApiOrigins } from "./headers-config.mjs";
+import { generateHeaders, loadNextEnvironment, resolveApiOrigins } from "./headers-config.mjs";
 
 describe("generated CSP API origins", () => {
   it("adds the three configured API origins and renders the build-time template", () => {
@@ -35,8 +39,16 @@ describe("generated CSP API origins", () => {
     })).toThrow("absolute URL");
   });
 
-  it("parses values from environment files", () => {
-    expect(parseEnvFile("NEXT_PUBLIC_RIGHTS_API='https://proof.example'\n# comment\nNO_EQUALS"))
-      .toEqual({ NEXT_PUBLIC_RIGHTS_API: "https://proof.example" });
+  it("loads quoted .env.local values with trailing comments using Next's parser", () => {
+    const projectDir = mkdtempSync(join(tmpdir(), "driped-env-test-"));
+    const key = "DRIPED_NEXT_ENV_PARSER_TEST";
+    try {
+      writeFileSync(join(projectDir, ".env.local"), `${key}="quoted value" # trailing comment\n`);
+      const environment = loadNextEnvironment(projectDir, false, true);
+      expect(environment[key]).toBe("quoted value");
+    } finally {
+      resetEnv();
+      rmSync(projectDir, { recursive: true, force: true });
+    }
   });
 });
