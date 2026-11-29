@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WIZARD_REQUEST_TYPES, renderRightsPreview } from "./template-preview";
+import { WIZARD_REQUEST_TYPES, renderRightsPreview, rightsTemplateSubject } from "./template-preview";
 
 const context = {
   companyName: "Example",
@@ -33,5 +33,12 @@ describe("Rights template previews", () => {
       originalToken: context.token,
       originalSentAt: context.sentAt,
     }).body).toContain(`Original request token: ${context.token}`);
+    expect(rightsTemplateSubject("grievance", context.token)).toBe(
+      renderRightsPreview("grievance", {
+        ...context,
+        originalToken: context.token,
+        originalSentAt: context.sentAt,
+      }).subject,
+    );
   });
 });

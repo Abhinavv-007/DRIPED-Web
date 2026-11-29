@@ -78,17 +78,31 @@ describe("Rights client helpers", () => {
   });
 
   it("finds a matching sent Gmail message using read-only fetches", async () => {
-    const raw = "From: me@example.invalid\r\nSubject: DPDP-ABCD-EFGH\r\n\r\nSent";
+    const raw = "From: me@example.invalid\r\nSubject: Access request DPDP-ABCD-EFGH\r\n\r\nSent";
     const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "message-1", threadId: "thread-1" }] }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "message-1", threadId: "thread-1", raw: encoded }) });
     vi.stubGlobal("fetch", fetchMock);
-    const found = await findSentMessage("DPDP-ABCD-EFGH");
+    const found = await findSentMessage("DPDP-ABCD-EFGH", "sent", "Access request DPDP-ABCD-EFGH");
     expect(found.id).toBe("message-1");
     expect(found.threadId).toBe("thread-1");
     expect(new TextDecoder().decode(found.raw)).toContain("Sent");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not match the original request as sent grievance evidence", async () => {
+    const raw = "From: me@example.invalid\r\nSubject: Access request DPDP-ABCD-EFGH\r\n\r\nOriginal";
+    const encoded = btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: "original", threadId: "thread-1" }] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "original", threadId: "thread-1", raw: encoded }) });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(findSentMessage(
+      "DPDP-ABCD-EFGH",
+      "grievance_sent",
+      "Grievance request DPDP-ABCD-EFGH",
+    )).rejects.toThrow("No sent grievance message");
   });
 
   it("extracts matched merchant domains from sanitized sender data", () => {

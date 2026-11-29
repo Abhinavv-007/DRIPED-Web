@@ -30,7 +30,7 @@ import { useRightsScan, type RightsScanCompany } from "@/lib/hooks/use-rights-sc
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePush } from "@/lib/hooks/use-push";
 import { addRightsPushSubscription } from "@/lib/rights/api";
-import { renderRightsPreview } from "@/lib/rights/template-preview";
+import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
 
 const RIGHT_TYPES: Array<{ type: Exclude<RightType, "grievance">; label: string; hint: string }> = [
   { type: "access", label: "Access", hint: "Request a copy of your personal data." },
@@ -233,7 +233,13 @@ export default function RightsPage() {
     setBusy(true);
     setMessage("");
     try {
-      const found = await findSentMessage(request.token);
+      const local = localFor(request.id);
+      const found = await findSentMessage(
+        request.token,
+        "sent",
+        rightsTemplateSubject(request.type, request.token),
+        local?.events.flatMap((event) => event.gmailMessageId ? [event.gmailMessageId] : []) ?? [],
+      );
       const salt = crypto.getRandomValues(new Uint8Array(32));
       const commitment = messageCommitment(found.raw, salt);
       const at = found.internalDate ? Math.floor(Number(found.internalDate) / 1000) : unixNow();
@@ -311,7 +317,12 @@ export default function RightsPage() {
     if (!local) return;
     setBusy(true);
     try {
-      const found = await findSentMessage(request.token);
+      const found = await findSentMessage(
+        request.token,
+        "grievance_sent",
+        rightsTemplateSubject("grievance", request.token),
+        local.events.flatMap((event) => event.gmailMessageId ? [event.gmailMessageId] : []),
+      );
       const salt = crypto.getRandomValues(new Uint8Array(32));
       const c = messageCommitment(found.raw, salt);
       const at = unixNow();

@@ -17,3 +17,25 @@ export function renderRightsPreview(type: RightType, context: RequestTemplateCon
   }
   return renderTemplate(type, context);
 }
+
+export function rightsTemplateSubject(type: RightType, token: string): string {
+  const sentAt = 1;
+  const context: RequestTemplateContext = {
+    companyName: "Company",
+    identifier: { kind: "email", value: "person@example.invalid" },
+    userName: "Data Principal",
+    userEmail: "person@example.invalid",
+    token,
+    sentAt,
+    replyBy: sentAt + 1,
+    mode: "courtesy",
+    ...(type === "correction"
+      ? { corrections: [{ field: "Field", current: "", corrected: "Value" }] }
+      : {}),
+    ...(type === "nomination"
+      ? { nomineeName: "Nominee", relationship: "Representative", nomineeContact: "nominee@example.invalid" }
+      : {}),
+    ...(type === "grievance" ? { originalToken: token, originalSentAt: sentAt } : {}),
+  };
+  return renderRightsPreview(type, context).subject;
+}
