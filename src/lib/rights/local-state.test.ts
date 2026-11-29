@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { applyEvent, initialRightsState } from "@driped/rights";
 import { availableRightsActions } from "./available-actions";
 import type { LocalRightsRequest } from "./store";
-import { replyEvidenceIsLate, rightsStateForReplyHandling } from "./local-state";
+import {
+  replyEvidenceIsLate,
+  replyLateFromState,
+  rightsStateForReplyHandling,
+} from "./local-state";
 
 describe("Rights local state replay", () => {
   it("replays an imported sent proof so a reply can become a real transition", () => {
@@ -63,5 +67,22 @@ describe("Rights local state replay", () => {
     expect(effective.late).toBeUndefined();
     expect(availableRightsActions(effective)).not.toContain("start_grievance");
     expect(availableRightsActions(effective)).not.toContain("prepare_board_pack");
+  });
+
+  it("prefers server lateness when the event includes receivedAt", () => {
+    const createdAt = 1_700_000_000;
+    const sent = applyEvent(initialRightsState(createdAt, "access"), {
+      type: "sent",
+      at: createdAt + 1,
+      replyDays: 7,
+    });
+    const noReply = applyEvent(sent, { type: "no_reply", at: sent.replyBy! });
+    const serverState = applyEvent(noReply, {
+      type: "reply",
+      at: noReply.lastEventAt + 1,
+      receivedAt: sent.replyBy!,
+    });
+
+    expect(replyLateFromState(serverState, sent.replyBy! + 1, sent.replyBy!)).toBe(false);
   });
 });

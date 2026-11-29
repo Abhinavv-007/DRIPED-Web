@@ -23,6 +23,7 @@ export interface LocalRightsEvent {
   unsatisfactory?: boolean;
   penaltyAcknowledged?: boolean;
   replyDays?: number;
+  receivedAt?: number;
   gmailDate?: number;
   gmailMessageId?: string;
   threadId?: string;

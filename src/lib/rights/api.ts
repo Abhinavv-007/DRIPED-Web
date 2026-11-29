@@ -85,6 +85,7 @@ export async function addRightsEvent(
     state: RightsState;
     receipt: unknown | null;
     logIndex: number | null;
+    receivedAt?: number;
     duplicate?: boolean;
   }>(`/v1/requests/${encodeURIComponent(id)}/events`, {
     method: "POST",

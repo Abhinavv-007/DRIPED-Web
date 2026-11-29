@@ -33,7 +33,7 @@ import { addRightsPushSubscription } from "@/lib/rights/api";
 import { renderRightsPreview, rightsTemplateSubject } from "@/lib/rights/template-preview";
 import { processRepliesSequentially } from "@/lib/rights/reply-processing";
 import { replyTimestamp } from "@/lib/rights/reply-timestamp";
-import { replyEvidenceIsLate, rightsStateForReplyHandling } from "@/lib/rights/local-state";
+import { replyLateFromState, rightsStateForReplyHandling } from "@/lib/rights/local-state";
 import { resolveRightsDirectoryEntry } from "@/lib/rights/directory-entry";
 import { availableRightsActions } from "@/lib/rights/available-actions";
 import { replyDkimConfirmation } from "@/lib/rights/reply-confirmation";
@@ -364,12 +364,14 @@ export default function RightsPage() {
           const eventKind = grievanceAnswer ? "grievance_answered" : "reply";
           const result = await addRightsEvent(request.id, eventKind, prepared.at, {
             c: prepared.commitment,
+            ...(prepared.receivedAt === undefined ? {} : { receivedAt: prepared.receivedAt }),
             ...(grievanceAnswer ? { unsatisfactory } : {}),
           });
           local.events.push({
             id: reply.id,
             event: eventKind,
             at: prepared.at,
+            ...(prepared.receivedAt === undefined ? {} : { receivedAt: prepared.receivedAt }),
             ...(prepared.gmailDate === undefined ? {} : { gmailDate: prepared.gmailDate }),
             raw: reply.raw,
             salt: prepared.salt,
@@ -735,7 +737,11 @@ export default function RightsPage() {
                 {events.map((event) => {
                   const saved = local?.events.find((item) => item.event === event.event && item.at === event.at);
                   const evidenceLate = event.event === "reply"
-                    ? replyEvidenceIsLate(saved?.gmailDate, state.replyBy) ?? state.late === true
+                    ? replyLateFromState(
+                        state,
+                        saved?.gmailDate,
+                        event.receivedAt ?? saved?.receivedAt,
+                      )
                     : false;
                   const key = `${request.id}:${event.event}:${event.at}`;
                   return (

@@ -1,6 +1,7 @@
 export interface ReplyTimestamp {
   at: number;
   gmailDate?: number;
+  receivedAt?: number;
 }
 
 export function replyTimestamp(
@@ -14,6 +15,6 @@ export function replyTimestamp(
     : undefined;
   return {
     at: Math.max(gmailDate ?? fallbackAt, lastTransitionAt + 1),
-    ...(gmailDate === undefined ? {} : { gmailDate }),
+    ...(gmailDate === undefined ? {} : { gmailDate, receivedAt: gmailDate }),
   };
 }

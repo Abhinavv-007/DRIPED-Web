@@ -6,6 +6,7 @@ describe("reply event timestamps", () => {
     expect(replyTimestamp("1000000", 2000, 3000)).toEqual({
       at: 2001,
       gmailDate: 1000,
+      receivedAt: 1000,
     });
   });
 });

@@ -17,6 +17,7 @@ export interface RightsEvent {
   id: string;
   event: string;
   at: number;
+  receivedAt?: number;
   c: string | null;
   logIndex: number | null;
   receipt: unknown | null;
