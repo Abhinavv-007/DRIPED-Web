@@ -18,7 +18,8 @@ export declare function verifyInclusion(hash: Hash, index: number | bigint, size
 export declare function consistencyProof(oldSize: number | bigint, newSize: number | bigint, hashAt: HashAt): Hash[];
 /**
  * Verify an RFC 9162 consistency path, including empty-tree and equal-size cases.
- * For an empty old tree, the proof must be empty and `oldRoot` must be SHA-256("").
+ * Empty trees require SHA-256("") for both roots; equal-size trees require equal
+ * roots and an empty proof.
  */
 export declare function verifyConsistency(oldSize: number | bigint, newSize: number | bigint, oldRoot: Hash, newRoot: Hash, proof: readonly Hash[]): boolean;
 /** Split a byte sequence into no copies except for its returned leaf references. */

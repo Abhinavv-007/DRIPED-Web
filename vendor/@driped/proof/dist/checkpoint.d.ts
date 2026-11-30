@@ -24,6 +24,7 @@ export interface VerifiedCosigner {
 /** Verification policy for timestamped cosignatures. */
 export interface VerifyCheckpointOptions {
     now?: number;
+    minCosigners?: number;
 }
 /** Parse a checkpoint body or a full signed-note checkpoint. */
 export declare function parseCheckpoint(input: string): Checkpoint;

@@ -263,7 +263,7 @@ export default function ProofsPage() {
         } else {
           let result: ReturnType<typeof verifyReceipt>;
           try {
-            result = verifyReceipt(document, [key], { expectedOrigin: "proof.driped.in/rights", cosignerKeys: WITNESS_KEYS });
+            result = verifyReceipt(document, [key], { expectedOrigin: "proof.abhnv.in/rights", cosignerKeys: WITNESS_KEYS });
           } catch (cause) {
             throw new ProofVerifierError(messageOf(cause), verifierStage(cause));
           }

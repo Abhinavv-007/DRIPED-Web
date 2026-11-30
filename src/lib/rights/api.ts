@@ -18,7 +18,7 @@ export class RightsApiError extends Error {
 }
 
 const baseUrl = () =>
-  (process.env.NEXT_PUBLIC_RIGHTS_API || "https://proof.driped.in").replace(/\/+$/, "");
+  (process.env.NEXT_PUBLIC_RIGHTS_API || "https://rights-api.abhnv.in").replace(/\/+$/, "");
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getIdToken();
