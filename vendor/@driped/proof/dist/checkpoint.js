@@ -79,6 +79,8 @@ export function verifyCheckpoint(signedCheckpoint, verifierKeys, cosignerKeys = 
     invariant(cosigners.every((key) => key.signatureType === NOTE_SIGNATURE_TYPE.ed25519Cosignature), "Cosigner keys must use Ed25519 cosignature type 0x04", "INVALID_KEY");
     const now = options.now ?? Date.now() / 1000;
     invariant(Number.isFinite(now) && now >= 0 && now <= Number.MAX_SAFE_INTEGER, "Invalid verification time", "INVALID_KEY");
+    const minCosigners = options.minCosigners ?? 0;
+    invariant(Number.isSafeInteger(minCosigners) && minCosigners >= 0, "Invalid minimum cosigner count", "INVALID_KEY");
     const latestTimestamp = BigInt(Math.floor(now + 600));
     const trusted = [...logKeys, ...cosigners];
     const verifiedKeys = [];
@@ -104,6 +106,7 @@ export function verifyCheckpoint(signedCheckpoint, verifierKeys, cosignerKeys = 
         }
     }
     invariant(verifiedLog, "No trusted log signature verified", "INVALID_SIGNATURE");
+    invariant(verifiedCosigners.size >= minCosigners, "Checkpoint does not have enough trusted cosignatures", "INVALID_SIGNATURE");
     return { checkpoint, note, verifiedKeys, cosigners: [...verifiedCosigners.values()] };
 }
 /** Validate a C2SP cosigner key type for an application-level threshold. */

@@ -8,6 +8,14 @@ import { generateHeaders, loadNextEnvironment, resolveApiOrigins } from "./heade
 const { resetEnv, updateInitialEnv } = nextEnv;
 
 describe("generated CSP API origins", () => {
+  it("uses the public service hosts by default", () => {
+    expect(resolveApiOrigins()).toEqual([
+      "https://rights-api.abhnv.in",
+      "https://proof.abhnv.in",
+      "https://api.driped.in",
+    ]);
+  });
+
   it("adds the three configured API origins and renders the build-time template", () => {
     const origins = resolveApiOrigins({
       environment: {

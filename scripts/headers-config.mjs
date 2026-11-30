@@ -28,8 +28,8 @@ export function loadNextEnvFile(filePath, dev = false) {
 export function resolveApiOrigins({ environment = {}, local = {}, example = {}, nodeEnv = "production" } = {}) {
   const value = (name, fallback) => environment[name] || local[name] || example[name] || fallback;
   const configured = [
-    ["NEXT_PUBLIC_RIGHTS_API", value("NEXT_PUBLIC_RIGHTS_API", "https://proof.driped.in")],
-    ["NEXT_PUBLIC_PROOF_BASE", value("NEXT_PUBLIC_PROOF_BASE", "https://proof.driped.in")],
+    ["NEXT_PUBLIC_RIGHTS_API", value("NEXT_PUBLIC_RIGHTS_API", "https://rights-api.abhnv.in")],
+    ["NEXT_PUBLIC_PROOF_BASE", value("NEXT_PUBLIC_PROOF_BASE", "https://proof.abhnv.in")],
     [
       "NEXT_PUBLIC_WORKER_URL",
       value(

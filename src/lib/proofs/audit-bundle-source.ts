@@ -1,4 +1,4 @@
-// Generated from packages/verify-cli/src/audit-bundle.ts; source sha256: d7a45dff4eebb9b4b0aff76656301309010eb7fda6485fa3a08df9483f981720
+// Generated from packages/verify-cli/src/audit-bundle.ts; source sha256: 659d16982b91e872ca76e68bfff94902141e584be60dc6a025d4459a55f7dd2d
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
   decodeBase64,
@@ -16,6 +16,7 @@ import {
 } from "@driped/proof";
 import { unzipSync } from "fflate";
 
+const PROOF_HOST = "proof.abhnv.in";
 export const MAX_AUDIT_BUNDLE_BYTES = 250 * 1024 * 1024;
 const MAX_AUDIT_FILES = 200_000;
 const MAX_CHECKPOINT_ENTRIES = 2_000_000;
@@ -144,7 +145,7 @@ export function verifyAuditBundleBytes(
     manifest.format !== "driped-audit-export-v2" ||
     typeof manifest.logId !== "string" ||
     !/^[a-z0-9][a-z0-9-]{7,62}$/u.test(manifest.logId) ||
-    manifest.origin !== `proof.driped.in/audit/${manifest.logId}` ||
+    manifest.origin !== `${PROOF_HOST}/audit/${manifest.logId}` ||
     !["hosted", "commit"].includes(String(manifest.mode)) ||
     typeof manifest.checkpoint !== "string" ||
     manifest.verifierKey !== logKey ||

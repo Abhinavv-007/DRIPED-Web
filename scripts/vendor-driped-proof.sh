@@ -10,7 +10,13 @@ proof_root="$(cd "$1" && pwd)"
 web_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source_sha="$(git -C "$proof_root" rev-parse HEAD)"
 audit_source="$proof_root/packages/verify-cli/src/audit-bundle.ts"
-audit_hash="$(sha256sum "$audit_source" | cut -d ' ' -f 1)"
+web_audit_source() {
+  sed \
+    -e '/^import { MAX_AUDIT_EXPORT_BYTES } from "@driped\/audit";$/d' \
+    -e 's/^export const MAX_AUDIT_BUNDLE_BYTES = MAX_AUDIT_EXPORT_BYTES;$/export const MAX_AUDIT_BUNDLE_BYTES = 250 * 1024 * 1024;/' \
+    "$audit_source"
+}
+audit_hash="$(web_audit_source | sha256sum | cut -d ' ' -f 1)"
 
 (
   cd "$proof_root"
@@ -32,6 +38,6 @@ done
 
 {
   printf '// Generated from packages/verify-cli/src/audit-bundle.ts; source sha256: %s\n' "$audit_hash"
-  sed 's/0n/BigInt(0)/g' "$audit_source"
+  web_audit_source | sed 's/0n/BigInt(0)/g'
 } > "$web_root/src/lib/proofs/audit-bundle-source.ts"
 printf '%s\naudit-bundle-source.ts sha256:%s\n' "$source_sha" "$audit_hash" > "$web_root/vendor/@driped/VERSION"
