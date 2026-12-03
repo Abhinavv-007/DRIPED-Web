@@ -129,7 +129,7 @@ export default function SavingsPage() {
           {selected.size > 0 && (
             <div className="flex items-center gap-3 text-sm">
               <span className="font-semibold">
-                {selected.size} selected — save{" "}
+                {selected.size} selected · save{" "}
                 <span className="tabular-nums">
                   {CurrencyUtil.formatAmount(totalSelectedSaving, currency, { compact: true })}/yr
                 </span>
@@ -144,7 +144,7 @@ export default function SavingsPage() {
           <IllustratedEmptyState
             icon={Sparkles}
             title="No cuts suggested"
-            description="You're running a tight ship — nothing obvious to cancel right now."
+            description="Nothing obvious to cancel right now."
             tone="green"
             className="border-none shadow-none"
           />

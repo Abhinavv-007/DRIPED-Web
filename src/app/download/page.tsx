@@ -218,11 +218,11 @@ const RELEASE_TIMELINE: ReleaseEntry[] = [
     version: "v3.1.1",
     date: "Apr 2026",
     channel: "public",
-    title: "First public release — cloud AI rollout",
+    title: "First public release: cloud AI rollout",
     notes: [
       "Replaced 270 MB on-device LiteRT model with Llama 3.1 8B Worker fallback.",
       "APK now ~67 MB instead of ~340 MB.",
-      "Cross-platform scan parity — web + Android run the same pipeline.",
+      "Cross-platform scan parity: web + Android run the same pipeline.",
     ],
   },
   {
@@ -231,7 +231,7 @@ const RELEASE_TIMELINE: ReleaseEntry[] = [
     channel: "public",
     title: "Real branding",
     notes: [
-      "New Driped brand mark — gold drop with ink slot, brutalist 4 px shadow.",
+      "New Driped brand mark: gold drop with ink slot, brutalist 4 px shadow.",
       "Adaptive launcher icon (Android 8+) with cream background + gold drop.",
       "White silhouette as the system notification icon (no more square).",
       "Web favicon, apple-touch icon and OG card now use the same mark.",
@@ -243,7 +243,7 @@ const RELEASE_TIMELINE: ReleaseEntry[] = [
     channel: "public",
     title: "Bug fixes + faster scan",
     notes: [
-      "Add-subscription form now has its own currency selector — no more silent USD coercion when typing rupees.",
+      "Add-subscription form now has its own currency selector. No more silent USD coercion when typing rupees.",
       "Gmail scan ~2-3× faster: bigger fetch batches + skip AI fallback when the email has no monetary signal.",
       "Brand-logo resolver: short-form slugs (`discord`, `youtube`, `github`, …) now find their canonical asset.",
       "Tighter motion: capped list-stagger so 60+ subscriptions don't ripple in for two seconds.",
@@ -310,8 +310,8 @@ export default function DownloadPage() {
               Download Driped for Android
             </h1>
             <p className="mt-3 text-base font-semibold text-foreground/80 md:text-lg">
-              Manage, detect and forecast every recurring charge in your inbox
-              — with a scan engine that&apos;s identical to the web app.
+              Manage, detect and forecast every recurring charge in your inbox,
+              with a scan engine that&apos;s identical to the web app.
             </p>
           </div>
         </motion.section>
@@ -332,7 +332,7 @@ export default function DownloadPage() {
             </p>
             <p className="mt-2 max-w-lg text-sm font-semibold text-foreground/75">
               Signed APK, ~80 MB. Sign in with the same Google account you
-              use on the web — your subscriptions sync instantly.
+              use on the web; your subscriptions sync instantly.
             </p>
           </div>
           <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
@@ -379,7 +379,7 @@ export default function DownloadPage() {
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[color:var(--warning)]" />
             <p className="text-sm font-semibold text-foreground">
               The Android APK is still in final testing. Drop your email to be
-              notified when it&apos;s out — or just keep using the web app,
+              notified when it&apos;s out, or just keep using the web app,
               it has everything except the on-device email scanner.
             </p>
           </motion.div>
@@ -405,13 +405,13 @@ export default function DownloadPage() {
             <FeatureCard
               icon={<Mail className="size-5" />}
               title="Smarter email triage"
-              description="Filters out refunds, newsletters and one-off purchases. Only real recurring charges get surfaced — with full body context, not just metadata."
+              description="Filters out refunds, newsletters and one-off purchases. Only real recurring charges get surfaced with full body context, not just metadata."
               tone="mint"
             />
             <FeatureCard
               icon={<ShieldCheck className="size-5" />}
               title="You stay in control"
-              description="Review every detected subscription before it&apos;s added. Renewal reminders, push alerts, multi-currency totals — all opt-in."
+              description="Review every detected subscription before it&apos;s added. Renewal reminders, push alerts, multi-currency totals. All opt-in."
               tone="sky"
             />
           </div>
@@ -442,7 +442,7 @@ export default function DownloadPage() {
           </div>
           <ul className="grid gap-2.5 md:grid-cols-2">
             {[
-              "Read-only Gmail scope — Driped never sends or deletes email.",
+              "Read-only Gmail scope: Driped never sends or deletes email.",
               "Local parser handles ~85% of emails. Only low-confidence ones hit the AI fallback.",
               "AI fallback runs on Cloudflare Workers AI; no per-user audit log retained.",
               "Nothing imports without your approval. Review every detection first.",
@@ -571,7 +571,7 @@ export default function DownloadPage() {
           <p className="text-sm font-semibold text-foreground/85">
             Because Driped isn&apos;t on the Play Store yet, Android may ask
             you to allow installs from your browser or file manager the first
-            time. This is safe — the APK is signed with our own release
+            time. This is safe. The APK is signed with our own release
             key. Play Store release coming later.
           </p>
         </motion.section>

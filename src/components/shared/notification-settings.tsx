@@ -67,7 +67,7 @@ export function NotificationSettings() {
             </span>
           </div>
           <p className="mt-1 text-sm text-foreground/70">
-            Get pinged 7, 3, and 1 day before renewals — plus a monthly summary on the 1st.
+            Reminders 7, 3 and 1 day before each renewal, plus a summary on the 1st of every month.
           </p>
         </div>
       </div>

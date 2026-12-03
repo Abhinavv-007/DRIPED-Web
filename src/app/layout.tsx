@@ -24,11 +24,11 @@ export const metadata: Metadata = {
   // the production origin so social previews + favicons work in static export.
   metadataBase: new URL("https://driped.in"),
   title: {
-    default: "Driped — Stop the Drip | Subscription Tracker & Cancel Helper",
+    default: "Driped · Find and cancel forgotten subscriptions",
     template: "%s · Driped",
   },
   description:
-    "Driped scans your inbox to surface every recurring subscription charge, lines them up by next-charge date, and helps you cancel the ones you don't need. Privacy-first, on-device parsing.",
+    "Driped reads the subscription receipts in your Gmail, lists every recurring charge by its next renewal, and helps you cancel the ones you no longer use.",
   keywords: [
     "subscription tracker",
     "cancel subscriptions",
@@ -61,9 +61,9 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: "Driped — Stop the Drip",
+    title: "Driped",
     description:
-      "Catch the drip. Cut the bills. Driped finds every recurring charge in your inbox and helps you cancel the ones you don't need.",
+      "Driped finds the recurring charges in your inbox and helps you cancel the ones you no longer use.",
     type: "website",
     url: "https://driped.in",
     siteName: "Driped",
@@ -71,9 +71,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Driped — Stop the Drip",
+    title: "Driped",
     description:
-      "Catch the drip. Cut the bills. Driped finds every recurring charge in your inbox and helps you cancel the ones you don't need.",
+      "Driped finds the recurring charges in your inbox and helps you cancel the ones you no longer use.",
     site: "@Abhnv8",
     creator: "@Abhnv8",
   },
@@ -105,7 +105,7 @@ const structuredData = {
       url: "https://driped.in/",
       name: "Driped",
       description:
-        "Driped finds every recurring charge in your inbox and helps you cancel the ones you don't need.",
+        "Subscription tracker that finds recurring charges in the receipts already in your inbox.",
       publisher: { "@id": "https://driped.in/#organization" },
       inLanguage: "en",
     },
@@ -115,7 +115,7 @@ const structuredData = {
       operatingSystem: "Web, Android",
       applicationCategory: "FinanceApplication",
       description:
-        "Subscription tracker that finds every recurring charge in your inbox. Privacy-first, on-device parsing with optional AI fallback.",
+        "Subscription tracker that finds recurring charges in the receipts already in your inbox.",
       url: "https://driped.in/",
       offers: {
         "@type": "Offer",
