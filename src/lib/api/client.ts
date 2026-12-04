@@ -76,7 +76,7 @@ function describeNetworkError(err: unknown, path: string): string {
     // network down, DNS, and (in some browsers) connection-reset failures.
     // Give the user a real message instead of leaking the raw browser string.
     if (err.message === "Failed to fetch" || err.name === "TypeError") {
-      return "Network error — check your internet connection and try again.";
+      return "Network error. Check your internet connection and try again.";
     }
     return err.message;
   }
@@ -187,9 +187,9 @@ async function request<T>(
 export const api = {
   get<T>(path: string, opts?: RequestOpts) {
     return request<T>(path, {
+      cache: "no-store",
       ...opts,
       method: "GET",
-      headers: { "Cache-Control": "no-cache", ...(opts?.headers ?? {}) },
     });
   },
 
