@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Smartphone, X, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,26 +9,44 @@ const STORAGE_KEY = "driped.banner.android.dismissedAt";
 /** 14 days */
 const DISMISS_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
+function subscribeToBannerChanges(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", onStoreChange);
+  return () => window.removeEventListener("storage", onStoreChange);
+}
+
+function shouldShowBanner() {
+  if (typeof window === "undefined") return false;
+  if (window.location.pathname.startsWith("/download")) return false;
+  const raw = window.localStorage.getItem(STORAGE_KEY);
+  if (!raw) return true;
+  const dismissedAt = Number(raw);
+  return !(Number.isFinite(dismissedAt) && Date.now() - dismissedAt < DISMISS_WINDOW_MS);
+}
+
+function getServerSnapshot() {
+  return false;
+}
+
 /**
  * Dismissible banner that points users to the Android download page.
  * Honours localStorage so we don't nag the user more than once every 14 days.
  * Hidden entirely on the /download route to avoid redundancy.
  */
 export function AndroidBanner() {
-  const [visible, setVisible] = useState(() => {
-    if (typeof window === "undefined") return false;
-    if (window.location.pathname.startsWith("/download")) return false;
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return true;
-    const dismissedAt = Number(raw);
-    return !(Number.isFinite(dismissedAt) && Date.now() - dismissedAt < DISMISS_WINDOW_MS);
-  });
+  const [dismissed, setDismissed] = useState(false);
+  const visible =
+    useSyncExternalStore(
+      subscribeToBannerChanges,
+      shouldShowBanner,
+      getServerSnapshot,
+    ) && !dismissed;
 
   const dismiss = () => {
     if (typeof window !== "undefined") {
       window.localStorage.setItem(STORAGE_KEY, String(Date.now()));
     }
-    setVisible(false);
+    setDismissed(true);
   };
 
   return (
