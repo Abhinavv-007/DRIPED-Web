@@ -57,7 +57,7 @@ export function AndroidBanner() {
                 Android app available
               </p>
               <p className="text-xs font-semibold text-foreground/75">
-                Smarter on-device subscription scanning — no server roundtrip.
+                Most receipts are read on your phone, without a trip to our server.
               </p>
             </div>
             <Link

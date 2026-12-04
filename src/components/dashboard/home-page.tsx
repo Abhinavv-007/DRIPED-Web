@@ -214,7 +214,7 @@ export default function HomePage() {
                 <span className="font-black">
                   {trialsSoon.length} trial{trialsSoon.length > 1 ? "s" : ""}
                 </span>{" "}
-                ending soon &mdash;{" "}
+                ending soon:{" "}
                 {trialsSoon.map((s) => s.service_name).join(", ")}
               </p>
             </motion.div>

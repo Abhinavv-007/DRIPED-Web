@@ -459,7 +459,7 @@ export default function RightsPage() {
     const local = localFor(request.id);
     const directory = local?.directory ?? scan.companies.find((item) => item.directory?.id === request.companyId)?.directory;
     if (!directory || directory.status !== "verified" || directory.channel.type !== "email") {
-      setMessage("We couldn't verify this company's channel — check their privacy policy");
+      setMessage("We couldn't verify this company's channel. Check their privacy policy");
       return;
     }
     const now = unixNow();
@@ -661,7 +661,7 @@ export default function RightsPage() {
                       {company.directory.channel.type} · identifier {company.directory.identifier.kind} ({company.directory.identifier.hint})
                     </p>
                   ) : <p className="text-xs text-muted-foreground">No directory entry yet. Confirm the channel on the company privacy page.</p>}
-                  {!verifiedChannel && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">We couldn&apos;t verify this company&apos;s channel — check their privacy policy</p>}
+                  {!verifiedChannel && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">We couldn&apos;t verify this company&apos;s channel. Check their privacy policy</p>}
                   <button className="neo-button-secondary mt-auto self-start" onClick={() => void startWizard(company)} disabled={!company.directory}>
                     Start one request
                   </button>
@@ -802,7 +802,7 @@ export default function RightsPage() {
               {!draftRequest ? <>
               <label className="block text-sm font-bold">Right to exercise
                 <select value={selectedType} onChange={(event) => setSelectedType(event.target.value as RightType)} className="mt-2 w-full rounded-lg border-2 border-foreground/40 bg-background p-3">
-                  {RIGHT_TYPES.map((right) => <option key={right.type} value={right.type}>{right.label} — {right.hint}</option>)}
+                  {RIGHT_TYPES.map((right) => <option key={right.type} value={right.type}>{right.label} · {right.hint}</option>)}
                 </select>
               </label>
               <label className="block text-sm font-bold">Identifier ({selectedCompany.directory?.identifier.kind})
@@ -824,7 +824,7 @@ export default function RightsPage() {
                 </label>
               </>}
               {selectedCompany.directory?.status !== "verified" || selectedCompany.directory.channel.type !== "email" ? (
-                <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">We couldn&apos;t verify this company&apos;s channel — check their privacy policy</p>
+                <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">We couldn&apos;t verify this company&apos;s channel. Check their privacy policy</p>
               ) : <div className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">Verified channel: {selectedCompany.directory.channel.value}. The email address is used only for this request draft.</div>}
               {templateError && <p role="alert" className="text-sm font-semibold text-destructive">{templateError}</p>}
               <div className="flex flex-wrap justify-end gap-2">

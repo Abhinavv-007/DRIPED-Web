@@ -18,17 +18,17 @@ const slides = [
   },
   {
     icon: ScanSearch,
-    title: "We find every\ncharge. Automatically.",
+    title: "We find the\ncharges for you.",
     subtitle:
-      "Driped scans your Gmail for subscription receipts.\nNothing leaves your device.",
+      "Driped reads the subscription receipts in your Gmail.\nRead-only access. It never sends or deletes mail.",
     color: "text-[#00C853]",
     bg: "bg-[#D0FFE0]",
   },
   {
     icon: BarChart3,
-    title: "Take back\ncontrol.",
+    title: "Cancel what\nyou don't use.",
     subtitle:
-      "Track spend, get renewal alerts, cancel what you\ndon't use. See exactly where your money goes.",
+      "Track what you spend, get a reminder before each renewal,\nand see where the money goes.",
     color: "text-primary",
     bg: "bg-[#FFF0DB]",
   },
